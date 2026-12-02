@@ -1,0 +1,42 @@
+name: OpenAI ETH upstream verification
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/openai-eth.yml'
+      - 'eth_frontend.py'
+      - 'test_eth_frontend.py'
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest -v test_eth_frontend
+      - name: Checkout pinned OpenAI source
+        run: |
+          git clone https://github.com/openai/math.git upstream
+          git -C upstream checkout 7ef5c0cc5ca4b0e072b7a050fca09ab24bc6fa3a
+      - name: Install Lean
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Build upstream theorem
+        working-directory: upstream/lean
+        run: |
+          lake exe cache get
+          lake build OAI.Algorithms.SubexponentialSAT.SqrtLogSpace.Final
+      - name: Check original theorem and axioms
+        working-directory: upstream/lean
+        run: |
+          printf '%s\n' 'import OAI.Algorithms.SubexponentialSAT.SqrtLogSpace.Final' '#check OAI.Algorithms.SubexponentialSAT.SqrtLogSpace.exact_count_and_sat' '#print axioms OAI.Algorithms.SubexponentialSAT.SqrtLogSpace.exact_count_and_sat' > BusyUpstreamCheck.lean
+          set -o pipefail
+          lake env lean BusyUpstreamCheck.lean | tee ../../openai-eth-check.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: openai-eth-check
+          path: openai-eth-check.txt
