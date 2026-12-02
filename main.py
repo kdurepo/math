@@ -429,6 +429,38 @@ class UnifiedHybridSATSolver:
         self.cache[key] = (False, {})
         return False, {}, False
 
+    def solve_polynomial(self, n: int, cnf: CNF):
+        """Branch-free decision on recognized tractable structures; otherwise UNKNOWN."""
+        self.reset_stats()
+        self.mode_used = "POLYNOMIAL_ONLY"
+        if n < 0 or any(not isinstance(v,int) or not 0 <= v < n or not isinstance(p,bool) for c in cnf for v,p in c):
+            raise ValueError("Invalid CNF")
+        F = self.normalize(self.to_int_cnf(cnf))
+        F, fixed = self.propagate(F)
+        if F is None:
+            return False, {}
+        model = dict(fixed)
+        unknown = False
+        if F:
+            for part in self.decompose(F, self.graph(F)):
+                result = self.polynomial_kernel(part)
+                if result is None:
+                    result = self.bounded_elimination(part, width=4)
+                if result is None:
+                    unknown = True
+                    continue
+                status, partial = result
+                if not status:
+                    return False, {}
+                model.update(partial)
+        if unknown:
+            return None, {}
+        full = {v: False for v in range(n)}
+        full.update(self.to_model_dict(model))
+        if not verify_cnf(cnf, full):
+            raise RuntimeError("Internal SAT witness verification failed")
+        return True, full
+
     def solve(self, n: int, cnf: CNF, strict_exact: bool = False, *, max_nodes: Optional[int] = None) -> Tuple[Optional[bool], Dict[int, bool]]:
         """Exact by default. Explicit node budget may return UNKNOWN (None)."""
         self.reset_stats()
