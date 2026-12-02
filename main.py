@@ -356,7 +356,7 @@ class UnifiedHybridSATSolver:
                         clauses.add(c)
         model = {}
         for v,pos,neg in reversed(history):
-            need_true = any(not any(model[abs(x)] == (x>0) for x in c if x != v) for c in pos)
+            need_true = any(not any(model.get(abs(x), False) == (x>0) for x in c if x != v) for c in pos)
             model[v] = need_true
         return True, model
 
