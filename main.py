@@ -429,7 +429,30 @@ class UnifiedHybridSATSolver:
         self.cache[key] = (False, {})
         return False, {}, False
 
-    def solve_polynomial(self, n: int, cnf: CNF):
+    def bounded_resolution(self, F, n, width=3):
+        # Fixed-width closure, at most O(n**width) distinct clauses.
+        clauses = set(F)
+        index = defaultdict(set)
+        queue = deque(F)
+        for c in F:
+            for v in c:
+                index[v].add(c)
+        while queue:
+            a = queue.popleft()
+            for v in a:
+                for b in tuple(index[-v]):
+                    c = (a-{v}) | (b-{-v})
+                    if len(c)>width or any(-x in c for x in c) or c in clauses:
+                        continue
+                    if not c:
+                        return None
+                    clauses.add(c)
+                    queue.append(c)
+                    for x in c:
+                        index[x].add(c)
+        return frozenset(clauses)
+
+    def solve_polynomial(self, n: int, cnf: CNF, *, resolution=False):
         """Branch-free decision on recognized tractable structures; otherwise UNKNOWN."""
         self.reset_stats()
         self.mode_used = "POLYNOMIAL_ONLY"
@@ -439,6 +462,14 @@ class UnifiedHybridSATSolver:
         F, fixed = self.propagate(F)
         if F is None:
             return False, {}
+        if resolution and F:
+            F = self.bounded_resolution(F, n)
+            if F is None:
+                return False, {}
+            F, extra = self.propagate(F)
+            if F is None:
+                return False, {}
+            fixed.update(extra)
         model = dict(fixed)
         unknown = False
         if F:
