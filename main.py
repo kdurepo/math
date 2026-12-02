@@ -294,6 +294,72 @@ class UnifiedHybridSATSolver:
                     queue.append(heads[i])
         return True, {abs(v): abs(v) in true for c in F for v in c}
 
+    def polynomial_kernel(self, F):
+        if all(len(c) <= 2 for c in F):
+            return self.solve_2sat(F)
+        if all(sum(v > 0 for v in c) <= 1 for c in F):
+            return self.solve_horn(F)
+        if all(sum(v < 0 for v in c) <= 1 for c in F):
+            status, model = self.solve_horn(frozenset(frozenset(-v for v in c) for c in F))
+            return status, {v: not b for v, b in model.items()}
+        # Recognize complete parity encodings on each identical variable scope.
+        groups = defaultdict(set)
+        for c in F:
+            scope = tuple(sorted(abs(v) for v in c))
+            groups[scope].add(tuple(v in c for v in scope))
+        equations = []
+        for scope, patterns in groups.items():
+            if not scope or len(patterns) != 1 << (len(scope)-1):
+                return None
+            parity = {sum(not b for b in p) % 2 for p in patterns}
+            if len(parity) != 1:
+                return None
+            equations.append((sum(1 << (v-1) for v in scope), 1-next(iter(parity))))
+        pivots = {}
+        for mask, rhs in equations:
+            while mask:
+                p = mask.bit_length()-1
+                if p not in pivots:
+                    pivots[p] = (mask, rhs)
+                    break
+                a,b = pivots[p]
+                mask ^= a
+                rhs ^= b
+            if not mask and rhs:
+                return False, {}
+        value = 0
+        for p,(mask,rhs) in sorted(pivots.items()):
+            if ((mask & value).bit_count() % 2) != rhs:
+                value |= 1 << p
+        return True, {v: bool(value & (1 << (v-1))) for scope in groups for v in scope}
+
+    def bounded_elimination(self, F, width=4):
+        # Davis-Putnam elimination with a fixed induced-width cap.
+        clauses = set(F)
+        history = []
+        while clauses:
+            if frozenset() in clauses:
+                return False, {}
+            graph = self.graph(clauses)
+            v = min(graph, key=lambda x: (len(graph[x]), x))
+            if len(graph[v]) > width:
+                return None
+            pos = [c for c in clauses if v in c]
+            neg = [c for c in clauses if -v in c]
+            history.append((v, pos, neg))
+            clauses.difference_update(pos)
+            clauses.difference_update(neg)
+            for a in pos:
+                for b in neg:
+                    c = (a-{v}) | (b-{-v})
+                    if not any(-x in c for x in c):
+                        clauses.add(c)
+        model = {}
+        for v,pos,neg in reversed(history):
+            need_true = any(not any(model[abs(x)] == (x>0) for x in c if x != v) for c in pos)
+            model[v] = need_true
+        return True, model
+
     def solve_exact(self, F, depth=0, max_nodes=None):
         self.nodes += 1
         self.depth = max(self.depth, depth)
@@ -313,12 +379,13 @@ class UnifiedHybridSATSolver:
             return True, fixed, False
         if max_nodes is not None and self.nodes > max_nodes:
             return None, {}, True
-        if self.optimized and all(len(c) <= 2 for c in F):
-            status, model = self.solve_2sat(F)
-            return status, {**fixed, **model} if status else {}, False
-        if self.optimized and all(sum(v > 0 for v in c) <= 1 for c in F):
-            status, model = self.solve_horn(F)
-            return status, {**fixed, **model} if status else {}, False
+        if self.optimized:
+            result = self.polynomial_kernel(F)
+            if result is None:
+                result = self.bounded_elimination(F)
+            if result is not None:
+                status, model = result
+                return status, {**fixed, **model} if status else {}, False
         if F in self.cache:
             self.hits += 1
             status, model = self.cache[F]
