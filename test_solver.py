@@ -33,5 +33,25 @@ class SolverTests(unittest.TestCase):
         cnf = [((0, True), (1, True)), ((0, False), (1, False))]
         self.assertEqual(UnifiedHybridSATSolver().solve(2, cnf, max_nodes=0), (None, {}))
 
+    def test_structural_kernels(self):
+        rng = random.Random(91)
+        for n in range(3, 9):
+            for _ in range(30):
+                for kind in ("horn", "dual", "xor", "width"):
+                    cnf = []
+                    for j in range(10):
+                        scope = rng.sample(range(n), 3)
+                        if kind == "xor":
+                            parity = rng.randrange(2)
+                            cnf.extend(tuple(zip(scope, bits)) for bits in product((False, True), repeat=3)
+                                       if sum(not b for b in bits)%2 != parity)
+                        elif kind == "width":
+                            start = rng.randrange(n-2)
+                            cnf.append(tuple((v,bool(rng.getrandbits(1))) for v in range(start,start+3)))
+                        else:
+                            head = rng.choice(scope)
+                            cnf.append(tuple((v,(v == head) == (kind == "horn")) for v in scope))
+                    self.check_formula(n, cnf)
+
 if __name__ == "__main__":
     unittest.main()
