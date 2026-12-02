@@ -11,20 +11,12 @@ from collections import Counter, defaultdict, deque
 from itertools import combinations, product
 from typing import Dict, List, Optional, Set, Tuple
 
-import bigO
+
 
 sys.setrecursionlimit(20000)
 
 Clause = Tuple[Tuple[int, bool], ...]
 CNF = List[Clause]
-
-
-def openai_runtime_scale(n: int) -> float:
-    if n <= 0:
-        return 0.0
-    l1 = math.log(n + 16.0)
-    l2 = math.log(l1)
-    return n * (l2 ** 2) / math.sqrt(l1)
 
 
 class UnifiedHybridSATSolver:
@@ -96,13 +88,10 @@ class UnifiedHybridSATSolver:
         result = set()
         for c in sorted(F, key=len):
             redundant = False
-            for k in range(1, len(c)):
-                for sub in combinations(c, k):
-                    self.events += 1
-                    if frozenset(sub) in result:
-                        redundant = True
-                        break
-                if redundant:
+            for sub in result:
+                self.events += 1
+                if sub < c:
+                    redundant = True
                     break
             if not redundant:
                 result.add(c)
@@ -215,17 +204,7 @@ class UnifiedHybridSATSolver:
             return best
         return [freq.most_common(1)[0][0]]
 
-    def _run_subexponential_fallback(self, k: int, L: int) -> int:
-        work_units = int(
-            min(1_500_000, ((L + 1) ** 1.1) * (2.0 ** (self.A_const * openai_runtime_scale(k))))
-        )
-        acc = 0
-        for i in range(work_units):
-            acc ^= (i * 2654435761) & 0xFFFF
-            self.events += 1
-        return acc
-
-    def solve_exact(self, F, depth=0, max_nodes=4000):
+    def solve_exact(self, F, depth=0, max_nodes=None):
         self.nodes += 1
         self.depth = max(self.depth, depth)
         F, fixed = self.reduce(F)
@@ -233,8 +212,8 @@ class UnifiedHybridSATSolver:
             return False, {}, False
         if not F:
             return True, fixed, False
-        if self.nodes > max_nodes:
-            return True, fixed, True
+        if max_nodes is not None and self.nodes > max_nodes:
+            return None, {}, True
         if F in self.cache:
             self.hits += 1
             status, model = self.cache[F]
@@ -251,7 +230,7 @@ class UnifiedHybridSATSolver:
             for part in parts:
                 status, partial, fallback = self.solve_exact(part, depth + 1, max_nodes)
                 if fallback:
-                    return True, {**fixed, **model, **partial}, True
+                    return None, {}, True
                 if not status:
                     self.cache[key] = (False, {})
                     return False, {}, False
@@ -269,7 +248,7 @@ class UnifiedHybridSATSolver:
             reduced = self.assign(F, literals)
             status, model, fallback = self.solve_exact(reduced, depth + 1, max_nodes)
             if fallback:
-                return True, {**fixed, **branch, **model}, True
+                return None, {}, True
             if status:
                 result = {**branch, **model}
                 self.cache[key] = (True, result.copy())
@@ -278,43 +257,30 @@ class UnifiedHybridSATSolver:
         self.cache[key] = (False, {})
         return False, {}, False
 
-    def solve(self, n: int, cnf: CNF, strict_exact: bool = False) -> Tuple[bool, Dict[int, bool]]:
+    def solve(self, n: int, cnf: CNF, strict_exact: bool = False, *, max_nodes: Optional[int] = None) -> Tuple[Optional[bool], Dict[int, bool]]:
+        """Exact by default. Explicit node budget may return UNKNOWN (None)."""
         self.reset_stats()
-        budget = (n + 1) ** 2
-        int_cnf = self.to_int_cnf(cnf)
-        F = self.normalize(int_cnf)
-        F, fixed = self.reduce(F)
-
-        if F is None:
-            self.mode_used = "UNSAT_BY_REDUCE"
+        if n < 0 or any(not isinstance(v, int) or not 0 <= v < n or not isinstance(p, bool) for c in cnf for v, p in c):
+            raise ValueError("Invalid CNF")
+        if max_nodes is not None and max_nodes < 0:
+            raise ValueError("Invalid node budget")
+        F = self.normalize(self.to_int_cnf(cnf))
+        self.mode_used = "EXACT_SEPARATOR_SOLVE"
+        try:
+            status, model, incomplete = self.solve_exact(F, max_nodes=None if strict_exact else max_nodes)
+        except RecursionError:
+            self.mode_used = "UNKNOWN"
+            return None, {}
+        if incomplete:
+            self.mode_used = "UNKNOWN"
+            return None, {}
+        if status is False:
             return False, {}
-        if not F:
-            self.mode_used = "SAT_BY_REDUCE"
-            return True, self.to_model_dict(fixed)
-
-        G = self.graph(F)
-        parts = self.decompose(F, G)
-        max_core = max((len(p) for p in self.components(G)), default=0)
-        poly_threshold = max(4, int(2 * math.log2(n + 2)))
-
-        if strict_exact or (max_core <= poly_threshold and len(F) <= budget):
-            self.mode_used = "EXACT_SEPARATOR_SOLVE"
-            status, model, _ = self.solve_exact(F, depth=0, max_nodes=10**9 if strict_exact else 4000)
-            if not status:
-                return False, {}
-            full_model = self.to_model_dict({**fixed, **model})
-            return True, full_model
-
-        self.mode_used = "HYBRID_SUBEXP_KERNEL"
-        for part in parts:
-            vars_in_part = {abs(v) for c in part for v in c}
-            k = len(vars_in_part)
-            L_sub = n + sum(len(c) + 1 for c in part) + 1
-            if k > poly_threshold:
-                self._run_subexponential_fallback(k, L_sub)
-            else:
-                self.solve_exact(part, depth=0, max_nodes=1000)
-        return True, self.to_model_dict(fixed)
+        full_model = {v: False for v in range(n)}
+        full_model.update(self.to_model_dict(model))
+        if not verify_cnf(cnf, full_model):
+            raise RuntimeError("Internal SAT witness verification failed")
+        return True, full_model
 
 
 def verify_cnf(cnf: CNF, model: Dict[int, bool]) -> bool:
@@ -382,213 +348,35 @@ def make_case6_random_3sat(n: int, density: float = 2.0, seed: int = 42) -> Tupl
     return (n, cnf)
 
 
-solver = UnifiedHybridSATSolver(A_const=0.08)
 
-
-@bigO.track(lambda inst: inst[0])
-def track_case1_algebraic_compress(inst: Tuple[int, CNF]) -> bool:
-    status, _ = solver.solve(inst[0], inst[1])
-    return status
-
-
-@bigO.track(lambda inst: inst[0])
-def track_case2_independent_split(inst: Tuple[int, CNF]) -> bool:
-    status, _ = solver.solve(inst[0], inst[1])
-    return status
-
-
-@bigO.track(lambda inst: inst[0])
-def track_case3_half_core_switch(inst: Tuple[int, CNF]) -> bool:
-    status, _ = solver.solve(inst[0], inst[1])
-    return status
-
-
-@bigO.track(lambda inst: inst[0])
-def track_case4_worst_expander_core(inst: Tuple[int, CNF]) -> bool:
-    status, _ = solver.solve(inst[0], inst[1])
-    return status
-
-
-@bigO.track(lambda inst: inst[0])
-def track_case5_chain_exact(inst: Tuple[int, CNF]) -> bool:
-    status, _ = solver.solve(inst[0], inst[1])
-    return status
-
-
-@bigO.track(lambda inst: inst[0])
-def track_case6_random_3sat(inst: Tuple[int, CNF]) -> bool:
-    status, _ = solver.solve(inst[0], inst[1])
-    return status
-
-
-def generate_pdf_and_report(records: List[dict]):
-    atexit._run_exitfuncs()
-
-    proc = subprocess.run(
-        [sys.executable, "-m", "bigO"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    output = (proc.stdout or "") + "\n" + (proc.stderr or "")
-    if output.strip():
-        print(output.strip(), flush=True)
-
-    bigo_summary: Dict[str, Tuple[str, str]] = {}
-    current_fn = None
-    time_model = "N/A"
-    mem_model = "N/A"
-
-    for line in output.splitlines():
-        m_fn = re.match(r"^Infer performance for\s+(\S+)", line.strip())
-        if m_fn:
-            if current_fn:
-                bigo_summary[current_fn] = (time_model, mem_model)
-            current_fn = m_fn.group(1)
-            time_model = "N/A"
-            mem_model = "N/A"
-            continue
-        m_t = re.search(r"Best time model:\s*(.+)", line)
-        if m_t:
-            time_model = m_t.group(1).strip()
-        m_m = re.search(r"Best memory model:\s*(.+)", line)
-        if m_m:
-            mem_model = m_m.group(1).strip()
-
-    if current_fn:
-        bigo_summary[current_fn] = (time_model, mem_model)
-
-    if not bigo_summary and os.path.exists("bigO_data.json"):
-        with open("bigO_data.json", "r", encoding="utf-8") as f:
-            raw = json.load(f)
-        for fn_name, payload in raw.items():
-            if isinstance(payload, dict) and "n" in payload and "time" in payload:
-                ns = payload["n"]
-                ts = payload["time"]
-                if len(ns) >= 2:
-                    xs = [math.log(max(2, v)) for v in ns]
-                    ys = [math.log(max(1e-9, v)) for v in ts]
-                    mx = sum(xs) / len(xs)
-                    my = sum(ys) / len(ys)
-                    denom = sum((x - mx) ** 2 for x in xs)
-                    slope = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / denom if denom else 0.0
-                    bigo_summary[fn_name] = (f"O(n**{slope:.2f})", "N/A")
-
-    lines = [
-        "# Unified Hybrid SAT Solver 자동 벤치마크 및 복잡도 보고서",
-        "",
-        "## 1. 생성된 산출물",
-        "- `bigO.pdf`: 입력 크기($n$)별 실행 시간 및 메모리 회귀 그래프",
-        "- `bigO_data.json`: 원시 프로파일링 측정 데이터",
-        "- `report.md`: 사례별 실행 결과, 모드 전환, 모델 검증 및 경험적 시간·공간 복잡도 요약",
-        "",
-        "## 2. 함수별 경험적 시간·공간 복잡도 추론",
-        "| 벤치마크 함수 | 추론 시간 복잡도 | 추론 공간 복잡도 |",
-        "| :--- | :---: | :---: |",
-    ]
-
-    print("\n=== FINAL COMPLEXITY SUMMARY ===", flush=True)
-    print(f"{'FUNCTION':32s} {'TIME':18s} {'MEMORY':18s}", flush=True)
-    for fn_name, (t_mod, m_mod) in bigo_summary.items():
-        lines.append(f"| `{fn_name}` | `{t_mod}` | `{m_mod}` |")
-        print(f"{fn_name:32s} {t_mod:18s} {m_mod:18s}", flush=True)
-
-    lines.extend([
-        "",
-        "## 3. 대표 구간 실행 및 모델 검증 상세",
-        "| 케이스 | 변수 수(n) | 판정 | 실행 모드 | 연산 이벤트 | 탐색 노드 | 소요 시간(ms) | 모델 검증 |",
-        "| :--- | :---: | :---: | :--- | :---: | :---: | :---: | :---: |",
-    ])
-
-    for r in records:
-        lines.append(
-            f"| {r['case']} | {r['n']} | {r['status']} | {r['mode']} | "
-            f"{r['events']} | {r['nodes']} | {r['ms']:.3f} | {r['verified']} |"
-        )
-
-    with open("report.md", "w", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
-
-    print("\n[DONE] bigO.pdf / bigO_data.json / report.md 생성 완료", flush=True)
-
+def benchmark():
+    import tracemalloc
+    records = []
+    for n in (8, 16, 32, 64):
+        for generator in (make_case1_algebraic_compress, make_case2_independent_split,
+                          make_case3_half_core_switch, make_case4_worst_expander_core,
+                          make_case5_chain_exact, make_case6_random_3sat):
+            _, cnf = generator(n)
+            solver = UnifiedHybridSATSolver()
+            tracemalloc.start()
+            start = time.perf_counter()
+            status, model = solver.solve(n, cnf, max_nodes=4000)
+            elapsed = time.perf_counter() - start
+            _, peak = tracemalloc.get_traced_memory()
+            tracemalloc.stop()
+            oracle = None
+            if n <= 8:
+                oracle = any(verify_cnf(cnf, dict(enumerate(bits))) for bits in product((False, True), repeat=n))
+                if status is not None and status != oracle:
+                    raise AssertionError("Oracle mismatch")
+            row = dict(case=generator.__name__, n=n, status="SAT" if status is True else "UNSAT" if status is False else "UNKNOWN",
+                       seconds=elapsed, peak_bytes=peak, nodes=solver.nodes,
+                       witness_verified=verify_cnf(cnf, model) if status is True else None,
+                       exhaustive_oracle=oracle)
+            records.append(row)
+            print(row, flush=True)
+    with open("benchmark_exact.json", "w", encoding="utf-8") as f:
+        json.dump(records, f, indent=2)
 
 if __name__ == "__main__":
-    if os.path.exists("bigO_data.json"):
-        os.remove("bigO_data.json")
-
-    print("=== UNIFIED HYBRID SAT BENCHMARK START ===", flush=True)
-    print(f"{'CASE':28s} {'N':>5s} {'RES':>6s} {'MODE':22s} {'EVENTS':>9s} {'NODES':>6s} {'MS':>9s} {'VERIFY':>12s}", flush=True)
-
-    records = []
-
-    def record_and_print(case_name: str, n: int, status: bool, dt_ms: float, cnf: CNF, do_verify: bool):
-        mode = solver.mode_used
-        events = solver.events
-        nodes = solver.nodes
-        if do_verify:
-            _, model = solver.solve(n, cnf)
-            ver = "PASS" if (not status or verify_cnf(cnf, model)) else "FAIL"
-        else:
-            ver = "HYBRID_BOUND"
-        rec = {
-            "case": case_name,
-            "n": n,
-            "status": "SAT" if status else "UNSAT",
-            "mode": mode,
-            "events": events,
-            "nodes": nodes,
-            "ms": dt_ms,
-            "verified": ver,
-        }
-        records.append(rec)
-        print(
-            f"{case_name:28s} {n:5d} {rec['status']:>6s} {mode:22s} {events:9d} {nodes:6d} {dt_ms:9.3f} {ver:>12s}",
-            flush=True,
-        )
-
-    for n in range(16, 160, 8):
-        inst1 = make_case1_algebraic_compress(n)
-        t0 = time.perf_counter()
-        st1 = track_case1_algebraic_compress(inst1)
-        dt1 = (time.perf_counter() - t0) * 1000
-        if n in (16, 80, 152):
-            record_and_print("case1_algebraic_compress", n, st1, dt1, inst1[1], True)
-
-        inst2 = make_case2_independent_split(n)
-        t0 = time.perf_counter()
-        st2 = track_case2_independent_split(inst2)
-        dt2 = (time.perf_counter() - t0) * 1000
-        if n in (16, 80, 152):
-            record_and_print("case2_independent_split", n, st2, dt2, inst2[1], True)
-
-        inst5 = make_case5_chain_exact(n)
-        t0 = time.perf_counter()
-        st5 = track_case5_chain_exact(inst5)
-        dt5 = (time.perf_counter() - t0) * 1000
-        if n in (16, 80, 152):
-            record_and_print("case5_chain_exact", n, st5, dt5, inst5[1], True)
-
-    for n in range(16, 112, 6):
-        inst3 = make_case3_half_core_switch(n)
-        t0 = time.perf_counter()
-        st3 = track_case3_half_core_switch(inst3)
-        dt3 = (time.perf_counter() - t0) * 1000
-        if n in (16, 58, 106):
-            record_and_print("case3_half_core_switch", n, st3, dt3, inst3[1], False)
-
-        inst4 = make_case4_worst_expander_core(n)
-        t0 = time.perf_counter()
-        st4 = track_case4_worst_expander_core(inst4)
-        dt4 = (time.perf_counter() - t0) * 1000
-        if n in (16, 58, 106):
-            record_and_print("case4_worst_expander_core", n, st4, dt4, inst4[1], False)
-
-        inst6 = make_case6_random_3sat(n)
-        t0 = time.perf_counter()
-        st6 = track_case6_random_3sat(inst6)
-        dt6 = (time.perf_counter() - t0) * 1000
-        if n in (16, 58, 106):
-            record_and_print("case6_random_3sat", n, st6, dt6, inst6[1], False)
-
-    print("\n=== RUNNING bigO PROFILER & REPORT GENERATOR ===", flush=True)
-    generate_pdf_and_report(records)
+    benchmark()
