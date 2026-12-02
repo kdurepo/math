@@ -20,12 +20,15 @@ CNF = List[Clause]
 
 
 class UnifiedHybridSATSolver:
-    def __init__(self, A_const: float = 0.08):
+    def __init__(self, A_const: float = 0.08, *, optimized: bool = True):
+        self.optimized = optimized
         self.A_const = A_const
         self.reset_stats()
 
     def reset_stats(self):
         self.cache = {}
+        self.root_variables = None
+        self.root_clauses = None
         self.events = 0
         self.nodes = 0
         self.hits = 0
@@ -88,11 +91,21 @@ class UnifiedHybridSATSolver:
         result = set()
         for c in sorted(F, key=len):
             redundant = False
-            for sub in result:
-                self.events += 1
-                if sub < c:
-                    redundant = True
-                    break
+            if self.optimized and len(c) <= 8:
+                for k in range(1, len(c)):
+                    for sub in combinations(c, k):
+                        self.events += 1
+                        if frozenset(sub) in result:
+                            redundant = True
+                            break
+                    if redundant:
+                        break
+            else:
+                for sub in result:
+                    self.events += 1
+                    if sub < c:
+                        redundant = True
+                        break
             if not redundant:
                 result.add(c)
         return frozenset(result)
@@ -115,7 +128,8 @@ class UnifiedHybridSATSolver:
             F = self.subsume(F)
             freq = self.frequency(F)
             changed = False
-            for v, _ in freq.most_common():
+            candidates = freq.most_common(16) if self.optimized else freq.most_common()
+            for v, _ in candidates:
                 P, pm = self.propagate(self.assign(F, [v]), pure=False)
                 Q, qm = self.propagate(self.assign(F, [-v]), pure=False)
                 if P is None and Q is None:
@@ -208,6 +222,9 @@ class UnifiedHybridSATSolver:
         self.nodes += 1
         self.depth = max(self.depth, depth)
         F, fixed = self.reduce(F)
+        if depth == 0:
+            self.root_variables = len({abs(v) for c in F for v in c}) if F is not None else None
+            self.root_clauses = len(F) if F is not None else None
         if F is None:
             return False, {}, False
         if not F:
