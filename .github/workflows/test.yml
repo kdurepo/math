@@ -20,3 +20,8 @@ jobs:
         with:
           name: comparative-benchmark
           path: benchmark_compare.json
+      - run: python research_unknown.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unknown-research
+          path: unknown_research.json
