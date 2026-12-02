@@ -53,5 +53,19 @@ class SolverTests(unittest.TestCase):
                             cnf.append(tuple((v,(v == head) == (kind == "horn")) for v in scope))
                     self.check_formula(n, cnf)
 
+    def test_polynomial_only(self):
+        rng = random.Random(102)
+        for n in range(3, 9):
+            for _ in range(100):
+                cnf = [tuple((v,bool(rng.getrandbits(1))) for v in rng.sample(range(n),3)) for j in range(rng.randrange(30))]
+                expected = any(verify_cnf(cnf,dict(enumerate(b))) for b in product((False,True),repeat=n))
+                solver = UnifiedHybridSATSolver()
+                status, model = solver.solve_polynomial(n,cnf)
+                self.assertEqual(solver.nodes,0)
+                if status is not None:
+                    self.assertIs(status,expected)
+                    if status:
+                        self.assertTrue(verify_cnf(cnf,model))
+
 if __name__ == "__main__":
     unittest.main()
