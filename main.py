@@ -218,9 +218,91 @@ class UnifiedHybridSATSolver:
             return best
         return [freq.most_common(1)[0][0]]
 
+    def solve_2sat(self, F):
+        # Implication graph, iterative Kosaraju SCC.
+        g, rev = defaultdict(list), defaultdict(list)
+        for c in F:
+            if not c:
+                return False, {}
+            a = next(iter(c))
+            b = next(iter(c - {a}), a)
+            for u, v in ((-a,b),(-b,a)):
+                g[u].append(v)
+                rev[v].append(u)
+                g[v]
+                rev[u]
+        seen, order = set(), []
+        for v in g:
+            if v in seen:
+                continue
+            seen.add(v)
+            stack = [(v, iter(g[v]))]
+            while stack:
+                u, edges = stack[-1]
+                w = next(edges, None)
+                if w is None:
+                    order.append(u)
+                    stack.pop()
+                elif w not in seen:
+                    seen.add(w)
+                    stack.append((w, iter(g[w])))
+        comp = {}
+        for v in reversed(order):
+            if v in comp:
+                continue
+            label = len(comp)
+            comp[v] = label
+            stack = [v]
+            while stack:
+                for w in rev[stack.pop()]:
+                    if w not in comp:
+                        comp[w] = label
+                        stack.append(w)
+        variables = {abs(v) for v in g}
+        if any(comp[v] == comp[-v] for v in variables):
+            return False, {}
+        return True, {v: comp[v] > comp[-v] for v in variables}
+
+    def solve_horn(self, F):
+        # Least model by forward chaining, including negative-only clauses.
+        waiting = defaultdict(list)
+        counts, heads = [], []
+        queue = deque()
+        for c in F:
+            i = len(counts)
+            body = [-v for v in c if v < 0]
+            head = next((v for v in c if v > 0), None)
+            counts.append(len(body))
+            heads.append(head)
+            for v in body:
+                waiting[v].append(i)
+            if not body:
+                if head is None:
+                    return False, {}
+                queue.append(head)
+        true = set()
+        while queue:
+            v = queue.popleft()
+            if v in true:
+                continue
+            true.add(v)
+            for i in waiting[v]:
+                counts[i] -= 1
+                if counts[i] == 0:
+                    if heads[i] is None:
+                        return False, {}
+                    queue.append(heads[i])
+        return True, {abs(v): abs(v) in true for c in F for v in c}
+
     def solve_exact(self, F, depth=0, max_nodes=None):
         self.nodes += 1
         self.depth = max(self.depth, depth)
+        if (max_nodes is None or self.nodes <= max_nodes) and self.optimized and (all(len(c) <= 2 for c in F) or all(sum(v > 0 for v in c) <= 1 for c in F)):
+            if depth == 0:
+                self.root_variables = len({abs(v) for c in F for v in c})
+                self.root_clauses = len(F)
+            status, model = self.solve_2sat(F) if all(len(c) <= 2 for c in F) else self.solve_horn(F)
+            return status, model, False
         F, fixed = self.reduce(F)
         if depth == 0:
             self.root_variables = len({abs(v) for c in F for v in c}) if F is not None else None
@@ -231,6 +313,12 @@ class UnifiedHybridSATSolver:
             return True, fixed, False
         if max_nodes is not None and self.nodes > max_nodes:
             return None, {}, True
+        if self.optimized and all(len(c) <= 2 for c in F):
+            status, model = self.solve_2sat(F)
+            return status, {**fixed, **model} if status else {}, False
+        if self.optimized and all(sum(v > 0 for v in c) <= 1 for c in F):
+            status, model = self.solve_horn(F)
+            return status, {**fixed, **model} if status else {}, False
         if F in self.cache:
             self.hits += 1
             status, model = self.cache[F]
