@@ -1,0 +1,16 @@
+name: SAT correctness
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest -v test_solver
+      - run: python main.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exact-benchmark
+          path: benchmark_exact.json
