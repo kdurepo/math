@@ -1,0 +1,746 @@
+{
+    "('D:\\\\\uc900\uc9c0\uc218\\\\main.py', 'track_case1_algebraic_compress')": {
+        "tests": {},
+        "observations": [
+            {
+                "hash": "b665f6e1c775ae757fce4a2a412f77488b6a2367b06e2d7891edce790f101b98",
+                "length": 16,
+                "time": 0.00026420000085636275,
+                "memory": 23688,
+                "nobjects": 1538
+            },
+            {
+                "hash": "b665f6e1c775ae757fce4a2a412f77488b6a2367b06e2d7891edce790f101b98",
+                "length": 24,
+                "time": 0.0006051999998817337,
+                "memory": 43576,
+                "nobjects": 3237
+            },
+            {
+                "hash": "b665f6e1c775ae757fce4a2a412f77488b6a2367b06e2d7891edce790f101b98",
+                "length": 32,
+                "time": 0.0006886000001031789,
+                "memory": 70416,
+                "nobjects": 5682
+            },
+            {
+                "hash": "b665f6e1c775ae757fce4a2a412f77488b6a2367b06e2d7891edce790f101b98",
+                "length": 40,
+                "time": 0.0010489999995115795,
+                "memory": 102432,
+                "nobjects": 8771
+            },
+            {
+                "hash": "b665f6e1c775ae757fce4a2a412f77488b6a2367b06e2d7891edce790f101b98",
+                "length": 48,
+                "time": 0.001706699999886041,
+                "memory": 141608,
+                "nobjects": 12502
+            },
+            {
+                "hash": "b665f6e1c775ae757fce4a2a412f77488b6a2367b06e2d7891edce790f101b98",
+                "length": 56,
+                "time": 0.0022173000006660004,
+                "memory": 184936,
+                "nobjects": 16873
+            },
+            {
+                "hash": "b665f6e1c775ae757fce4a2a412f77488b6a2367b06e2d7891edce790f101b98",
+                "length": 64,
+                "time": 0.002969699999994191,
+                "memory": 238792,
+                "nobjects": 21884
+            },
+            {
+                "hash": "b665f6e1c775ae757fce4a2a412f77488b6a2367b06e2d7891edce790f101b98",
+                "length": 72,
+                "time": 0.0040041000002020155,
+                "memory": 295208,
+                "nobjects": 27533
+            },
+            {
+                "hash": "b665f6e1c775ae757fce4a2a412f77488b6a2367b06e2d7891edce790f101b98",
+                "length": 80,
+                "time": 0.005239099999926111,
+                "memory": 372728,
+                "nobjects": 33827
+            },
+            {
+                "hash": "b665f6e1c775ae757fce4a2a412f77488b6a2367b06e2d7891edce790f101b98",
+                "length": 88,
+                "time": 0.0049777000003814464,
+                "memory": 441392,
+                "nobjects": 40760
+            },
+            {
+                "hash": "b665f6e1c775ae757fce4a2a412f77488b6a2367b06e2d7891edce790f101b98",
+                "length": 96,
+                "time": 0.005459500000142725,
+                "memory": 518384,
+                "nobjects": 48333
+            },
+            {
+                "hash": "b665f6e1c775ae757fce4a2a412f77488b6a2367b06e2d7891edce790f101b98",
+                "length": 104,
+                "time": 0.006288999999924272,
+                "memory": 597456,
+                "nobjects": 56544
+            },
+            {
+                "hash": "b665f6e1c775ae757fce4a2a412f77488b6a2367b06e2d7891edce790f101b98",
+                "length": 112,
+                "time": 0.00820930000008957,
+                "memory": 682800,
+                "nobjects": 65395
+            },
+            {
+                "hash": "b665f6e1c775ae757fce4a2a412f77488b6a2367b06e2d7891edce790f101b98",
+                "length": 120,
+                "time": 0.008915099999285303,
+                "memory": 774512,
+                "nobjects": 74886
+            },
+            {
+                "hash": "b665f6e1c775ae757fce4a2a412f77488b6a2367b06e2d7891edce790f101b98",
+                "length": 128,
+                "time": 0.010169000000132655,
+                "memory": 889328,
+                "nobjects": 85019
+            },
+            {
+                "hash": "b665f6e1c775ae757fce4a2a412f77488b6a2367b06e2d7891edce790f101b98",
+                "length": 136,
+                "time": 0.010765899999569228,
+                "memory": 995152,
+                "nobjects": 95790
+            },
+            {
+                "hash": "b665f6e1c775ae757fce4a2a412f77488b6a2367b06e2d7891edce790f101b98",
+                "length": 144,
+                "time": 0.06689439999991009,
+                "memory": 1107864,
+                "nobjects": 107209
+            },
+            {
+                "hash": "b665f6e1c775ae757fce4a2a412f77488b6a2367b06e2d7891edce790f101b98",
+                "length": 152,
+                "time": 0.016136399999595596,
+                "memory": 1215808,
+                "nobjects": 119255
+            }
+        ]
+    },
+    "('D:\\\\\uc900\uc9c0\uc218\\\\main.py', 'track_case2_independent_split')": {
+        "tests": {},
+        "observations": [
+            {
+                "hash": "3658aceecdf805e682419fb90eee0de34815130f22737a0fa709d1bcf189ec48",
+                "length": 16,
+                "time": 0.0006802999996580184,
+                "memory": 35248,
+                "nobjects": 3038
+            },
+            {
+                "hash": "3658aceecdf805e682419fb90eee0de34815130f22737a0fa709d1bcf189ec48",
+                "length": 24,
+                "time": 0.001084900000023481,
+                "memory": 53144,
+                "nobjects": 6165
+            },
+            {
+                "hash": "3658aceecdf805e682419fb90eee0de34815130f22737a0fa709d1bcf189ec48",
+                "length": 32,
+                "time": 0.0014027999995960272,
+                "memory": 70352,
+                "nobjects": 10270
+            },
+            {
+                "hash": "3658aceecdf805e682419fb90eee0de34815130f22737a0fa709d1bcf189ec48",
+                "length": 40,
+                "time": 0.002191599999605387,
+                "memory": 93592,
+                "nobjects": 15370
+            },
+            {
+                "hash": "3658aceecdf805e682419fb90eee0de34815130f22737a0fa709d1bcf189ec48",
+                "length": 48,
+                "time": 0.0031217000005199225,
+                "memory": 116512,
+                "nobjects": 21473
+            },
+            {
+                "hash": "3658aceecdf805e682419fb90eee0de34815130f22737a0fa709d1bcf189ec48",
+                "length": 56,
+                "time": 0.0040026999995461665,
+                "memory": 132192,
+                "nobjects": 28552
+            },
+            {
+                "hash": "3658aceecdf805e682419fb90eee0de34815130f22737a0fa709d1bcf189ec48",
+                "length": 64,
+                "time": 0.005488799999511684,
+                "memory": 151840,
+                "nobjects": 36627
+            },
+            {
+                "hash": "3658aceecdf805e682419fb90eee0de34815130f22737a0fa709d1bcf189ec48",
+                "length": 72,
+                "time": 0.00860259999990376,
+                "memory": 183936,
+                "nobjects": 45712
+            },
+            {
+                "hash": "3658aceecdf805e682419fb90eee0de34815130f22737a0fa709d1bcf189ec48",
+                "length": 80,
+                "time": 0.007672699999602628,
+                "memory": 199744,
+                "nobjects": 55799
+            },
+            {
+                "hash": "3658aceecdf805e682419fb90eee0de34815130f22737a0fa709d1bcf189ec48",
+                "length": 88,
+                "time": 0.008789799999249226,
+                "memory": 215584,
+                "nobjects": 66876
+            },
+            {
+                "hash": "3658aceecdf805e682419fb90eee0de34815130f22737a0fa709d1bcf189ec48",
+                "length": 96,
+                "time": 0.010434799999529787,
+                "memory": 233432,
+                "nobjects": 78936
+            },
+            {
+                "hash": "3658aceecdf805e682419fb90eee0de34815130f22737a0fa709d1bcf189ec48",
+                "length": 104,
+                "time": 0.012266099999578728,
+                "memory": 249240,
+                "nobjects": 91995
+            },
+            {
+                "hash": "3658aceecdf805e682419fb90eee0de34815130f22737a0fa709d1bcf189ec48",
+                "length": 112,
+                "time": 0.014335299999402196,
+                "memory": 264792,
+                "nobjects": 106044
+            },
+            {
+                "hash": "3658aceecdf805e682419fb90eee0de34815130f22737a0fa709d1bcf189ec48",
+                "length": 120,
+                "time": 0.0158860999999888,
+                "memory": 280632,
+                "nobjects": 121084
+            },
+            {
+                "hash": "3658aceecdf805e682419fb90eee0de34815130f22737a0fa709d1bcf189ec48",
+                "length": 128,
+                "time": 0.018155099999603408,
+                "memory": 304408,
+                "nobjects": 137115
+            },
+            {
+                "hash": "3658aceecdf805e682419fb90eee0de34815130f22737a0fa709d1bcf189ec48",
+                "length": 136,
+                "time": 0.020708899999590358,
+                "memory": 353048,
+                "nobjects": 154145
+            },
+            {
+                "hash": "3658aceecdf805e682419fb90eee0de34815130f22737a0fa709d1bcf189ec48",
+                "length": 144,
+                "time": 0.02562190000026021,
+                "memory": 368840,
+                "nobjects": 172172
+            },
+            {
+                "hash": "3658aceecdf805e682419fb90eee0de34815130f22737a0fa709d1bcf189ec48",
+                "length": 152,
+                "time": 0.02673569999933534,
+                "memory": 384216,
+                "nobjects": 191183
+            }
+        ]
+    },
+    "('D:\\\\\uc900\uc9c0\uc218\\\\main.py', 'track_case5_chain_exact')": {
+        "tests": {},
+        "observations": [
+            {
+                "hash": "b142b6b7905bfa0e2dbbf1d7413215262b0e4fe7118cf5c7ed5d85dca3c21c3a",
+                "length": 16,
+                "time": 0.00013440000020636944,
+                "memory": 14984,
+                "nobjects": 823
+            },
+            {
+                "hash": "b142b6b7905bfa0e2dbbf1d7413215262b0e4fe7118cf5c7ed5d85dca3c21c3a",
+                "length": 24,
+                "time": 0.0002316999998583924,
+                "memory": 23304,
+                "nobjects": 1572
+            },
+            {
+                "hash": "b142b6b7905bfa0e2dbbf1d7413215262b0e4fe7118cf5c7ed5d85dca3c21c3a",
+                "length": 32,
+                "time": 0.00035930000012740493,
+                "memory": 30120,
+                "nobjects": 2509
+            },
+            {
+                "hash": "b142b6b7905bfa0e2dbbf1d7413215262b0e4fe7118cf5c7ed5d85dca3c21c3a",
+                "length": 40,
+                "time": 0.0005283999998937361,
+                "memory": 37928,
+                "nobjects": 3638
+            },
+            {
+                "hash": "b142b6b7905bfa0e2dbbf1d7413215262b0e4fe7118cf5c7ed5d85dca3c21c3a",
+                "length": 48,
+                "time": 0.0007426000001942157,
+                "memory": 43720,
+                "nobjects": 4959
+            },
+            {
+                "hash": "b142b6b7905bfa0e2dbbf1d7413215262b0e4fe7118cf5c7ed5d85dca3c21c3a",
+                "length": 56,
+                "time": 0.0010601000003589434,
+                "memory": 49512,
+                "nobjects": 6476
+            },
+            {
+                "hash": "b142b6b7905bfa0e2dbbf1d7413215262b0e4fe7118cf5c7ed5d85dca3c21c3a",
+                "length": 64,
+                "time": 0.0012135000006310293,
+                "memory": 57256,
+                "nobjects": 8184
+            },
+            {
+                "hash": "b142b6b7905bfa0e2dbbf1d7413215262b0e4fe7118cf5c7ed5d85dca3c21c3a",
+                "length": 72,
+                "time": 0.0017076000003726222,
+                "memory": 67144,
+                "nobjects": 10085
+            },
+            {
+                "hash": "b142b6b7905bfa0e2dbbf1d7413215262b0e4fe7118cf5c7ed5d85dca3c21c3a",
+                "length": 80,
+                "time": 0.001700699999673816,
+                "memory": 79168,
+                "nobjects": 12183
+            },
+            {
+                "hash": "b142b6b7905bfa0e2dbbf1d7413215262b0e4fe7118cf5c7ed5d85dca3c21c3a",
+                "length": 88,
+                "time": 0.002043099999355036,
+                "memory": 85312,
+                "nobjects": 14485
+            },
+            {
+                "hash": "b142b6b7905bfa0e2dbbf1d7413215262b0e4fe7118cf5c7ed5d85dca3c21c3a",
+                "length": 96,
+                "time": 0.0022963999999774387,
+                "memory": 91584,
+                "nobjects": 16969
+            },
+            {
+                "hash": "b142b6b7905bfa0e2dbbf1d7413215262b0e4fe7118cf5c7ed5d85dca3c21c3a",
+                "length": 104,
+                "time": 0.002693399999770918,
+                "memory": 97728,
+                "nobjects": 19645
+            },
+            {
+                "hash": "b142b6b7905bfa0e2dbbf1d7413215262b0e4fe7118cf5c7ed5d85dca3c21c3a",
+                "length": 112,
+                "time": 0.003051900000173191,
+                "memory": 104032,
+                "nobjects": 22514
+            },
+            {
+                "hash": "b142b6b7905bfa0e2dbbf1d7413215262b0e4fe7118cf5c7ed5d85dca3c21c3a",
+                "length": 120,
+                "time": 0.003519300000334624,
+                "memory": 110176,
+                "nobjects": 25574
+            },
+            {
+                "hash": "b142b6b7905bfa0e2dbbf1d7413215262b0e4fe7118cf5c7ed5d85dca3c21c3a",
+                "length": 128,
+                "time": 0.0038279999998849235,
+                "memory": 120416,
+                "nobjects": 28826
+            },
+            {
+                "hash": "b142b6b7905bfa0e2dbbf1d7413215262b0e4fe7118cf5c7ed5d85dca3c21c3a",
+                "length": 136,
+                "time": 0.0045030000001133885,
+                "memory": 134912,
+                "nobjects": 32279
+            },
+            {
+                "hash": "b142b6b7905bfa0e2dbbf1d7413215262b0e4fe7118cf5c7ed5d85dca3c21c3a",
+                "length": 144,
+                "time": 0.0056096999996952945,
+                "memory": 141056,
+                "nobjects": 35923
+            },
+            {
+                "hash": "b142b6b7905bfa0e2dbbf1d7413215262b0e4fe7118cf5c7ed5d85dca3c21c3a",
+                "length": 152,
+                "time": 0.006571999999323452,
+                "memory": 147392,
+                "nobjects": 39760
+            }
+        ]
+    },
+    "('D:\\\\\uc900\uc9c0\uc218\\\\main.py', 'track_case3_half_core_switch')": {
+        "tests": {},
+        "observations": [
+            {
+                "hash": "ee44a39eb505a5d0294e005aaac3d92082a1afb25107baaf02be0c2c9806cdcb",
+                "length": 16,
+                "time": 0.0007869999999456923,
+                "memory": 19112,
+                "nobjects": 3039
+            },
+            {
+                "hash": "ee44a39eb505a5d0294e005aaac3d92082a1afb25107baaf02be0c2c9806cdcb",
+                "length": 22,
+                "time": 0.0005907999993723934,
+                "memory": 22168,
+                "nobjects": 2790
+            },
+            {
+                "hash": "ee44a39eb505a5d0294e005aaac3d92082a1afb25107baaf02be0c2c9806cdcb",
+                "length": 28,
+                "time": 0.0005160000000614673,
+                "memory": 26296,
+                "nobjects": 3999
+            },
+            {
+                "hash": "ee44a39eb505a5d0294e005aaac3d92082a1afb25107baaf02be0c2c9806cdcb",
+                "length": 34,
+                "time": 0.0006720999999743071,
+                "memory": 33128,
+                "nobjects": 5529
+            },
+            {
+                "hash": "ee44a39eb505a5d0294e005aaac3d92082a1afb25107baaf02be0c2c9806cdcb",
+                "length": 40,
+                "time": 0.0008959000006143469,
+                "memory": 39368,
+                "nobjects": 7349
+            },
+            {
+                "hash": "ee44a39eb505a5d0294e005aaac3d92082a1afb25107baaf02be0c2c9806cdcb",
+                "length": 46,
+                "time": 0.0010607000003801659,
+                "memory": 45280,
+                "nobjects": 9500
+            },
+            {
+                "hash": "ee44a39eb505a5d0294e005aaac3d92082a1afb25107baaf02be0c2c9806cdcb",
+                "length": 52,
+                "time": 0.0013288999998621875,
+                "memory": 49472,
+                "nobjects": 12038
+            },
+            {
+                "hash": "ee44a39eb505a5d0294e005aaac3d92082a1afb25107baaf02be0c2c9806cdcb",
+                "length": 58,
+                "time": 0.0016143000002557528,
+                "memory": 53776,
+                "nobjects": 15066
+            },
+            {
+                "hash": "ee44a39eb505a5d0294e005aaac3d92082a1afb25107baaf02be0c2c9806cdcb",
+                "length": 64,
+                "time": 0.0029332000003705616,
+                "memory": 61104,
+                "nobjects": 18692
+            },
+            {
+                "hash": "ee44a39eb505a5d0294e005aaac3d92082a1afb25107baaf02be0c2c9806cdcb",
+                "length": 70,
+                "time": 0.002292699999998149,
+                "memory": 68416,
+                "nobjects": 23061
+            },
+            {
+                "hash": "ee44a39eb505a5d0294e005aaac3d92082a1afb25107baaf02be0c2c9806cdcb",
+                "length": 76,
+                "time": 0.0026944000001094537,
+                "memory": 72608,
+                "nobjects": 28348
+            },
+            {
+                "hash": "ee44a39eb505a5d0294e005aaac3d92082a1afb25107baaf02be0c2c9806cdcb",
+                "length": 82,
+                "time": 0.003219799999897077,
+                "memory": 77224,
+                "nobjects": 34793
+            },
+            {
+                "hash": "ee44a39eb505a5d0294e005aaac3d92082a1afb25107baaf02be0c2c9806cdcb",
+                "length": 88,
+                "time": 0.004079700000147568,
+                "memory": 85040,
+                "nobjects": 42684
+            },
+            {
+                "hash": "ee44a39eb505a5d0294e005aaac3d92082a1afb25107baaf02be0c2c9806cdcb",
+                "length": 94,
+                "time": 0.004581400000461144,
+                "memory": 89712,
+                "nobjects": 52396
+            },
+            {
+                "hash": "ee44a39eb505a5d0294e005aaac3d92082a1afb25107baaf02be0c2c9806cdcb",
+                "length": 100,
+                "time": 0.005306999999447726,
+                "memory": 94240,
+                "nobjects": 64420
+            },
+            {
+                "hash": "ee44a39eb505a5d0294e005aaac3d92082a1afb25107baaf02be0c2c9806cdcb",
+                "length": 106,
+                "time": 0.006202000000484986,
+                "memory": 98784,
+                "nobjects": 79358
+            }
+        ]
+    },
+    "('D:\\\\\uc900\uc9c0\uc218\\\\main.py', 'track_case4_worst_expander_core')": {
+        "tests": {},
+        "observations": [
+            {
+                "hash": "e20da806b86be4c3c6e17fd0a2a86cae268afe817010a29199848c7c1ab1011d",
+                "length": 16,
+                "time": 0.0008936000003814115,
+                "memory": 35440,
+                "nobjects": 7063
+            },
+            {
+                "hash": "e20da806b86be4c3c6e17fd0a2a86cae268afe817010a29199848c7c1ab1011d",
+                "length": 22,
+                "time": 0.0016361999996661325,
+                "memory": 52536,
+                "nobjects": 13064
+            },
+            {
+                "hash": "e20da806b86be4c3c6e17fd0a2a86cae268afe817010a29199848c7c1ab1011d",
+                "length": 28,
+                "time": 0.002405000000180735,
+                "memory": 63944,
+                "nobjects": 21506
+            },
+            {
+                "hash": "e20da806b86be4c3c6e17fd0a2a86cae268afe817010a29199848c7c1ab1011d",
+                "length": 34,
+                "time": 0.0034846999997171224,
+                "memory": 79576,
+                "nobjects": 33600
+            },
+            {
+                "hash": "e20da806b86be4c3c6e17fd0a2a86cae268afe817010a29199848c7c1ab1011d",
+                "length": 40,
+                "time": 0.00525519999973767,
+                "memory": 97192,
+                "nobjects": 51088
+            },
+            {
+                "hash": "e20da806b86be4c3c6e17fd0a2a86cae268afe817010a29199848c7c1ab1011d",
+                "length": 46,
+                "time": 0.007409900000311609,
+                "memory": 116552,
+                "nobjects": 77198
+            },
+            {
+                "hash": "e20da806b86be4c3c6e17fd0a2a86cae268afe817010a29199848c7c1ab1011d",
+                "length": 52,
+                "time": 0.010127300000021933,
+                "memory": 128728,
+                "nobjects": 116551
+            },
+            {
+                "hash": "e20da806b86be4c3c6e17fd0a2a86cae268afe817010a29199848c7c1ab1011d",
+                "length": 58,
+                "time": 0.014925299999958952,
+                "memory": 141000,
+                "nobjects": 177286
+            },
+            {
+                "hash": "e20da806b86be4c3c6e17fd0a2a86cae268afe817010a29199848c7c1ab1011d",
+                "length": 64,
+                "time": 0.01960010000038892,
+                "memory": 152984,
+                "nobjects": 272448
+            },
+            {
+                "hash": "e20da806b86be4c3c6e17fd0a2a86cae268afe817010a29199848c7c1ab1011d",
+                "length": 70,
+                "time": 0.029907699999967008,
+                "memory": 185608,
+                "nobjects": 423479
+            },
+            {
+                "hash": "e20da806b86be4c3c6e17fd0a2a86cae268afe817010a29199848c7c1ab1011d",
+                "length": 76,
+                "time": 0.04384879999997793,
+                "memory": 197720,
+                "nobjects": 665079
+            },
+            {
+                "hash": "e20da806b86be4c3c6e17fd0a2a86cae268afe817010a29199848c7c1ab1011d",
+                "length": 82,
+                "time": 0.06711900000027526,
+                "memory": 209960,
+                "nobjects": 1053988
+            },
+            {
+                "hash": "e20da806b86be4c3c6e17fd0a2a86cae268afe817010a29199848c7c1ab1011d",
+                "length": 88,
+                "time": 0.10502719999931287,
+                "memory": 224432,
+                "nobjects": 1682373
+            },
+            {
+                "hash": "e20da806b86be4c3c6e17fd0a2a86cae268afe817010a29199848c7c1ab1011d",
+                "length": 94,
+                "time": 0.16088390000004438,
+                "memory": 236704,
+                "nobjects": 2700403
+            },
+            {
+                "hash": "e20da806b86be4c3c6e17fd0a2a86cae268afe817010a29199848c7c1ab1011d",
+                "length": 100,
+                "time": 0.25307880000036675,
+                "memory": 248752,
+                "nobjects": 4352076
+            },
+            {
+                "hash": "e20da806b86be4c3c6e17fd0a2a86cae268afe817010a29199848c7c1ab1011d",
+                "length": 106,
+                "time": 0.39719890000014857,
+                "memory": 261120,
+                "nobjects": 7034406
+            }
+        ]
+    },
+    "('D:\\\\\uc900\uc9c0\uc218\\\\main.py', 'track_case6_random_3sat')": {
+        "tests": {},
+        "observations": [
+            {
+                "hash": "e82b02538ccc8553a9c2ea8b0fdaad0cd80789d39ce9d3928aef451635476b4a",
+                "length": 16,
+                "time": 0.0013411999998425017,
+                "memory": 41520,
+                "nobjects": 8130
+            },
+            {
+                "hash": "e82b02538ccc8553a9c2ea8b0fdaad0cd80789d39ce9d3928aef451635476b4a",
+                "length": 22,
+                "time": 0.001229800000146497,
+                "memory": 52320,
+                "nobjects": 9840
+            },
+            {
+                "hash": "e82b02538ccc8553a9c2ea8b0fdaad0cd80789d39ce9d3928aef451635476b4a",
+                "length": 28,
+                "time": 0.00247880000006262,
+                "memory": 79272,
+                "nobjects": 22278
+            },
+            {
+                "hash": "e82b02538ccc8553a9c2ea8b0fdaad0cd80789d39ce9d3928aef451635476b4a",
+                "length": 34,
+                "time": 0.003976700000748679,
+                "memory": 89224,
+                "nobjects": 35883
+            },
+            {
+                "hash": "e82b02538ccc8553a9c2ea8b0fdaad0cd80789d39ce9d3928aef451635476b4a",
+                "length": 40,
+                "time": 0.0031715000004624017,
+                "memory": 85808,
+                "nobjects": 27224
+            },
+            {
+                "hash": "e82b02538ccc8553a9c2ea8b0fdaad0cd80789d39ce9d3928aef451635476b4a",
+                "length": 46,
+                "time": 0.005100700000184588,
+                "memory": 118992,
+                "nobjects": 50240
+            },
+            {
+                "hash": "e82b02538ccc8553a9c2ea8b0fdaad0cd80789d39ce9d3928aef451635476b4a",
+                "length": 52,
+                "time": 0.005963399999927788,
+                "memory": 122880,
+                "nobjects": 57813
+            },
+            {
+                "hash": "e82b02538ccc8553a9c2ea8b0fdaad0cd80789d39ce9d3928aef451635476b4a",
+                "length": 58,
+                "time": 0.006730699999934586,
+                "memory": 128440,
+                "nobjects": 65007
+            },
+            {
+                "hash": "e82b02538ccc8553a9c2ea8b0fdaad0cd80789d39ce9d3928aef451635476b4a",
+                "length": 64,
+                "time": 0.008374099999855389,
+                "memory": 148952,
+                "nobjects": 92000
+            },
+            {
+                "hash": "e82b02538ccc8553a9c2ea8b0fdaad0cd80789d39ce9d3928aef451635476b4a",
+                "length": 70,
+                "time": 0.013378299999203591,
+                "memory": 169480,
+                "nobjects": 149624
+            },
+            {
+                "hash": "e82b02538ccc8553a9c2ea8b0fdaad0cd80789d39ce9d3928aef451635476b4a",
+                "length": 76,
+                "time": 0.02260729999943578,
+                "memory": 195992,
+                "nobjects": 298637
+            },
+            {
+                "hash": "e82b02538ccc8553a9c2ea8b0fdaad0cd80789d39ce9d3928aef451635476b4a",
+                "length": 82,
+                "time": 0.021064699999442382,
+                "memory": 191512,
+                "nobjects": 279146
+            },
+            {
+                "hash": "e82b02538ccc8553a9c2ea8b0fdaad0cd80789d39ce9d3928aef451635476b4a",
+                "length": 88,
+                "time": 0.04757659999995667,
+                "memory": 240504,
+                "nobjects": 717832
+            },
+            {
+                "hash": "e82b02538ccc8553a9c2ea8b0fdaad0cd80789d39ce9d3928aef451635476b4a",
+                "length": 94,
+                "time": 0.0360049999999319,
+                "memory": 211064,
+                "nobjects": 496494
+            },
+            {
+                "hash": "e82b02538ccc8553a9c2ea8b0fdaad0cd80789d39ce9d3928aef451635476b4a",
+                "length": 100,
+                "time": 0.12894649999998364,
+                "memory": 275704,
+                "nobjects": 2134790
+            },
+            {
+                "hash": "e82b02538ccc8553a9c2ea8b0fdaad0cd80789d39ce9d3928aef451635476b4a",
+                "length": 106,
+                "time": 0.09432089999972959,
+                "memory": 259200,
+                "nobjects": 1528363
+            }
+        ]
+    }
+}

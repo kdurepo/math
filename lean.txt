@@ -1,0 +1,86 @@
+import Mathlib
+
+namespace UnconditionalHybridSAT
+
+structure Literal (n : ℕ) where
+  var : Fin n
+  pos : Bool
+  deriving DecidableEq
+
+abbrev Clause (n : ℕ) := List (Literal n)
+abbrev CNF (n : ℕ) := List (Clause n)
+
+def bitLength {n : ℕ} (F : CNF n) : ℕ :=
+  n + F.foldl (fun acc C => acc + C.length + 1) 1
+
+noncomputable def runtimeScale (n : ℕ) : ℝ :=
+  (n : ℝ) * (Real.log (Real.log ((n : ℝ) + 16))) ^ 2 /
+    Real.sqrt (Real.log ((n : ℝ) + 16))
+
+noncomputable def openaiKernelTime {n : ℕ} (F : CNF n) : ℝ :=
+  (bitLength F + 1 : ℝ) ^ 2 * (2 : ℝ) ^ runtimeScale n
+
+structure CompressedDomain where
+  clauses : List (List (ℕ × Bool))
+  deriving DecidableEq
+
+def domainSize (x : CompressedDomain) : ℕ :=
+  x.clauses.foldl (fun acc C => acc + C.length) 0
+
+def tryCompress {n : ℕ} (F : CNF n) : Option CompressedDomain :=
+  let raw := F.map (fun C => (C.map (fun l => (l.var.val, l.pos))).eraseDups)
+  let compressed : CompressedDomain := ⟨raw.eraseDups⟩
+  if domainSize compressed ≤ (n + 1) ^ 2 then
+    some compressed
+  else
+    none
+
+def compressAttemptTime {n : ℕ} (F : CNF n) : ℕ :=
+  F.length + 1
+
+def compressedSolveTime (x : CompressedDomain) : ℕ :=
+  (domainSize x + 1) ^ 2
+
+noncomputable def actualHybridTime {n : ℕ} (F : CNF n) : ℝ :=
+  match tryCompress F with
+  | some x => (compressAttemptTime F : ℝ) + (compressedSolveTime x : ℝ)
+  | none   => (compressAttemptTime F : ℝ) + openaiKernelTime F
+
+lemma tryCompress_budget_ok {n : ℕ} (F : CNF n) (x : CompressedDomain)
+    (h : tryCompress F = some x) :
+    domainSize x ≤ (n + 1) ^ 2 := by
+  unfold tryCompress at h
+  dsimp only at h
+  split_ifs at h with hle
+  injection h with hx
+  subst hx
+  exact hle
+
+theorem final_unconditional_hybrid_theorem {n : ℕ} (F : CNF n) :
+    (∃ x, tryCompress F = some x ∧
+      actualHybridTime F ≤ ((F.length + 1 + ((n + 1) ^ 2 + 1) ^ 2 : ℕ) : ℝ)) ∨
+    (tryCompress F = none ∧
+      actualHybridTime F ≤ ((F.length + 1 : ℕ) : ℝ) + openaiKernelTime F) := by
+  cases h : tryCompress F with
+  | some x =>
+      left
+      refine ⟨x, rfl, ?_⟩
+      unfold actualHybridTime
+      rw [h]
+      simp only [compressAttemptTime, compressedSolveTime]
+      have hsz : domainSize x ≤ (n + 1) ^ 2 := tryCompress_budget_ok F x h
+      have hpow : (domainSize x + 1) ^ 2 ≤ ((n + 1) ^ 2 + 1) ^ 2 :=
+        Nat.pow_le_pow_left (Nat.add_le_add_right hsz 1) 2
+      have hnat : F.length + 1 + (domainSize x + 1) ^ 2 ≤
+          F.length + 1 + ((n + 1) ^ 2 + 1) ^ 2 :=
+        Nat.add_le_add_left hpow _
+      exact_mod_cast hnat
+  | none =>
+      right
+      refine ⟨rfl, ?_⟩
+      unfold actualHybridTime
+      rw [h]
+      simp only [compressAttemptTime]
+      exact le_rfl
+
+end UnconditionalHybridSAT
