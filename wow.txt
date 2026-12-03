@@ -1,0 +1,24 @@
+(GOAL COMPLEXITY)
+(STARTTERM (FUNCTIONSYMBOLS start))
+(VAR n m b q c)
+(RULES
+    start(n,m,b) -> done(n,m,b,0,0)
+        :|: n < 0
+
+    start(n,m,b) -> done(n,m,b,0,0)
+        :|: m < 0
+
+    start(n,m,b) -> done(n,m,b,0,0)
+        :|: b < 0
+
+    start(n,m,b) -> calc(n,m,b,2*b)
+        :|: n >= 0 && m >= 0 && b >= 0
+             && 2*b <= n*(n+1)
+
+    start(n,m,b) -> calc(n,m,b,n*(n+1))
+        :|: n >= 0 && m >= 0 && b >= 0
+             && 2*b > n*(n+1)
+
+    calc(n,m,b,q) ->
+        done(n,m,b,q,14*m+n*n+n+7*q)
+)
