@@ -7,13 +7,10 @@ on:
       - 'busy-eth-minimal.sh'
       - '.github/workflows/eth-minimal.yml'
 jobs:
-  verify:
+  fast:
+    name: FAST normalization verification
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        mode: [fast, full]
     steps:
       - uses: actions/checkout@v4
       - name: Install Lean launcher
@@ -22,14 +19,205 @@ jobs:
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - name: Check script syntax
         run: bash -n busy-eth-minimal.sh
-      - name: Run pinned minimal proof verification
-        env:
-          MODE: ${{ matrix.mode }}
+      - name: Run fast proof verification
         run: |
           set -o pipefail
-          timeout --kill-after=15s 8m bash busy-eth-minimal.sh "$PWD" "$MODE" "$RUNNER_TEMP/busy-eth" 2>&1 | tee minimal-check.txt
+          timeout --kill-after=15s 8m bash busy-eth-minimal.sh "$PWD" fast "$RUNNER_TEMP/busy-eth" 2>&1 | tee minimal-check.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: eth-minimal-${{ matrix.mode }}
+          name: eth-minimal-fast
           path: minimal-check.txt
+  full_1:
+    name: FULL stage 1 (checkpointed)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      complete: ${{ steps.build.outputs.complete }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Lean launcher
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Check script syntax
+        run: bash -n busy-eth-minimal.sh
+      - name: Restore latest compatible Lean checkpoint
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/busy-eth/.lake/build
+          key: eth-olean-v1-7ef5c0cc-ubuntu24-${{ github.run_id }}-${{ github.run_attempt }}-stage1
+          restore-keys: |
+            eth-olean-v1-7ef5c0cc-ubuntu24-
+      - name: Build and verify original OpenAI theorem
+        id: build
+        run: |
+          set +e
+          set -o pipefail
+          timeout --signal=TERM --kill-after=30s 45m bash busy-eth-minimal.sh "$PWD" full "$RUNNER_TEMP/busy-eth" 2>&1 | tee minimal-check.txt
+          codes=("${PIPESTATUS[@]}")
+          set -e
+          rc="${codes[0]}"
+          if [[ "${codes[1]}" != 0 ]]; then
+            echo "Log capture failed" >&2
+            exit 1
+          fi
+          if [[ "$rc" == 0 ]]; then
+            grep -Fq 'FULL: Lean proof check completed' minimal-check.txt
+            if grep -q 'sorryAx' minimal-check.txt; then
+              echo 'Unexpected sorryAx dependency' >&2
+              exit 1
+            fi
+            echo 'complete=true' >> "$GITHUB_OUTPUT"
+            echo 'FULL proof verification completed' >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$rc" == 124 ]]; then
+            echo 'complete=false' >> "$GITHUB_OUTPUT"
+            echo 'Checkpoint only: FULL proof has NOT completed' >> "$GITHUB_STEP_SUMMARY"
+            test -d "$RUNNER_TEMP/busy-eth/.lake/build/lib/lean/OAI"
+          else
+            echo "Actual build or verification failure: $rc" >&2
+            exit "$rc"
+          fi
+          du -sh "$RUNNER_TEMP/busy-eth/.lake/build"
+      - name: Save compiled OAI modules for next runner
+        if: steps.build.outputs.complete == 'false' || steps.build.outputs.complete == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/busy-eth/.lake/build
+          key: eth-olean-v1-7ef5c0cc-ubuntu24-${{ github.run_id }}-${{ github.run_attempt }}-stage1-saved
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eth-minimal-full-stage-1
+          path: minimal-check.txt
+  full_2:
+    name: FULL stage 2 (checkpointed)
+    needs: full_1
+    if: needs.full_1.outputs.complete == 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      complete: ${{ steps.build.outputs.complete }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Lean launcher
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Check script syntax
+        run: bash -n busy-eth-minimal.sh
+      - name: Restore previous stage Lean checkpoint
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/busy-eth/.lake/build
+          key: eth-olean-v1-7ef5c0cc-ubuntu24-${{ github.run_id }}-${{ github.run_attempt }}-stage1-saved
+          fail-on-cache-miss: true
+      - name: Build and verify original OpenAI theorem
+        id: build
+        run: |
+          set +e
+          set -o pipefail
+          timeout --signal=TERM --kill-after=30s 45m bash busy-eth-minimal.sh "$PWD" full "$RUNNER_TEMP/busy-eth" 2>&1 | tee minimal-check.txt
+          codes=("${PIPESTATUS[@]}")
+          set -e
+          rc="${codes[0]}"
+          if [[ "${codes[1]}" != 0 ]]; then
+            echo "Log capture failed" >&2
+            exit 1
+          fi
+          if [[ "$rc" == 0 ]]; then
+            grep -Fq 'FULL: Lean proof check completed' minimal-check.txt
+            if grep -q 'sorryAx' minimal-check.txt; then
+              echo 'Unexpected sorryAx dependency' >&2
+              exit 1
+            fi
+            echo 'complete=true' >> "$GITHUB_OUTPUT"
+            echo 'FULL proof verification completed' >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$rc" == 124 ]]; then
+            echo 'complete=false' >> "$GITHUB_OUTPUT"
+            echo 'Checkpoint only: FULL proof has NOT completed' >> "$GITHUB_STEP_SUMMARY"
+            test -d "$RUNNER_TEMP/busy-eth/.lake/build/lib/lean/OAI"
+          else
+            echo "Actual build or verification failure: $rc" >&2
+            exit "$rc"
+          fi
+          du -sh "$RUNNER_TEMP/busy-eth/.lake/build"
+      - name: Save compiled OAI modules for next runner
+        if: steps.build.outputs.complete == 'false' || steps.build.outputs.complete == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/busy-eth/.lake/build
+          key: eth-olean-v1-7ef5c0cc-ubuntu24-${{ github.run_id }}-${{ github.run_attempt }}-stage2-saved
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eth-minimal-full-stage-2
+          path: minimal-check.txt
+  full_3:
+    name: FULL stage 3 (checkpointed)
+    needs: full_2
+    if: needs.full_2.outputs.complete == 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    outputs:
+      complete: ${{ steps.build.outputs.complete }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Lean launcher
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Check script syntax
+        run: bash -n busy-eth-minimal.sh
+      - name: Restore previous stage Lean checkpoint
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/busy-eth/.lake/build
+          key: eth-olean-v1-7ef5c0cc-ubuntu24-${{ github.run_id }}-${{ github.run_attempt }}-stage2-saved
+          fail-on-cache-miss: true
+      - name: Build and verify original OpenAI theorem
+        id: build
+        run: |
+          set +e
+          set -o pipefail
+          timeout --signal=TERM --kill-after=30s 65m bash busy-eth-minimal.sh "$PWD" full "$RUNNER_TEMP/busy-eth" 2>&1 | tee minimal-check.txt
+          codes=("${PIPESTATUS[@]}")
+          set -e
+          rc="${codes[0]}"
+          if [[ "${codes[1]}" != 0 ]]; then
+            echo "Log capture failed" >&2
+            exit 1
+          fi
+          if [[ "$rc" == 0 ]]; then
+            grep -Fq 'FULL: Lean proof check completed' minimal-check.txt
+            if grep -q 'sorryAx' minimal-check.txt; then
+              echo 'Unexpected sorryAx dependency' >&2
+              exit 1
+            fi
+            echo 'complete=true' >> "$GITHUB_OUTPUT"
+            echo 'FULL proof verification completed' >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$rc" == 124 ]]; then
+            echo 'complete=false' >> "$GITHUB_OUTPUT"
+            echo 'Checkpoint only: FULL proof has NOT completed' >> "$GITHUB_STEP_SUMMARY"
+            test -d "$RUNNER_TEMP/busy-eth/.lake/build/lib/lean/OAI"
+          else
+            echo "Actual build or verification failure: $rc" >&2
+            exit "$rc"
+          fi
+          du -sh "$RUNNER_TEMP/busy-eth/.lake/build"
+      - name: Save compiled OAI modules for next runner
+        if: steps.build.outputs.complete == 'false' || steps.build.outputs.complete == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/busy-eth/.lake/build
+          key: eth-olean-v1-7ef5c0cc-ubuntu24-${{ github.run_id }}-${{ github.run_attempt }}-stage3-saved
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eth-minimal-full-stage-3
+          path: minimal-check.txt
+      - name: Require final proof completion
+        if: steps.build.outputs.complete != 'true'
+        run: |
+          echo 'Final stage did not finish. Checkpoint saved; run workflow again to resume.'
+          exit 124
