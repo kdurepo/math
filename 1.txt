@@ -1,0 +1,60 @@
+Preprocessing
+Eliminate variables [X₃; X₄] that do not contribute to the problem
+
+Found invariant 0 ≤ X₀ ∧ 0 ≤ X₁ ∧ 0 ≤ X₂ for location calc
+
+Problem after Preprocessing
+Start: start
+Program_Vars: X₀, X₁, X₂
+Temp_Vars:
+Locations: calc, done, start
+Return Locations:
+Transitions:
+t₆: calc(X₀, X₁, X₂) → done(X₀, X₁, X₂) :|: 0 ≤ X₀ ∧ 0 ≤ X₁ ∧ 0 ≤ X₂
+t₇: start(X₀, X₁, X₂) → calc(X₀, X₁, X₂) :|: 0 ≤ X₀ ∧ 2⋅X₂ ≤ X₀+(X₀)² ∧ 0 ≤ X₁ ∧ 0 ≤ X₂
+t₈: start(X₀, X₁, X₂) → calc(X₀, X₁, X₂) :|: 1+X₀+(X₀)² ≤ 2⋅X₂ ∧ 0 ≤ X₀ ∧ 0 ≤ X₁ ∧ 0 ≤ X₂
+t₉: start(X₀, X₁, X₂) → done(X₀, X₁, X₂) :|: 1+X₀ ≤ 0
+t₁₀: start(X₀, X₁, X₂) → done(X₀, X₁, X₂) :|: 1+X₁ ≤ 0
+t₁₁: start(X₀, X₁, X₂) → done(X₀, X₁, X₂) :|: 1+X₂ ≤ 0
+
+Show Graph Show Dependency Graph
+All Bounds
+Timebounds
+Overall timebound:6 {O(1)}
+t₆: 1 {O(1)}
+t₇: 1 {O(1)}
+t₈: 1 {O(1)}
+t₉: 1 {O(1)}
+t₁₀: 1 {O(1)}
+t₁₁: 1 {O(1)}
+
+Costbounds
+Overall costbound: 6 {O(1)}
+t₆: 1 {O(1)}
+t₇: 1 {O(1)}
+t₈: 1 {O(1)}
+t₉: 1 {O(1)}
+t₁₀: 1 {O(1)}
+t₁₁: 1 {O(1)}
+
+Sizebounds
+t₆, X₀: 2⋅X₀ {O(n)}
+t₆, X₁: 2⋅X₁ {O(n)}
+t₆, X₂: 2⋅X₂ {O(n)}
+t₇, X₀: X₀ {O(n)}
+t₇, X₁: X₁ {O(n)}
+t₇, X₂: X₂ {O(n)}
+t₈, X₀: X₀ {O(n)}
+t₈, X₁: X₁ {O(n)}
+t₈, X₂: X₂ {O(n)}
+t₉, X₀: X₀ {O(n)}
+t₉, X₁: X₁ {O(n)}
+t₉, X₂: X₂ {O(n)}
+t₁₀, X₀: X₀ {O(n)}
+t₁₀, X₁: X₁ {O(n)}
+t₁₀, X₂: X₂ {O(n)}
+t₁₁, X₀: X₀ {O(n)}
+t₁₁, X₁: X₁ {O(n)}
+t₁₁, X₂: X₂ {O(n)}
+
+KoAT2 version v2.7.0-19-gf656508 (Z3 4.16.0.0)
