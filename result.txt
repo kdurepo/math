@@ -1,0 +1,234 @@
+Preprocessing
+Found invariant 0 ≤ X₀ ∧ X₃ ≤ X₁ ∧ 0 ≤ X₂ ∧ 0 ≤ X₃ for location init
+
+Found invariant X₃ ≤ X₀ ∧ X₂ ≤ X₀ ∧ 0 ≤ X₁ ∧ 1 ≤ X₂ for location inner
+
+Found invariant X₁ ≤ X₀ ∧ 0 ≤ X₁ ∧ X₂ ≤ 0 ∧ 0 ≤ X₂ ∧ X₃ ≤ 0 ∧ 0 ≤ X₃ for location finish
+
+Found invariant X₂ ≤ X₀ ∧ X₃ ≤ X₁ ∧ 1 ≤ X₂ ∧ X₃ ≤ X₂ ∧ 0 ≤ X₃ for location budget
+
+Found invariant 0 ≤ X₀ ∧ X₁ ≤ 0 ∧ 0 ≤ X₁ ∧ X₂ ≤ 0 ∧ 0 ≤ X₂ ∧ X₃ ≤ 0 ∧ 0 ≤ X₃ for location done
+
+Found invariant X₂ ≤ X₀ ∧ 0 ≤ X₁ ∧ 0 ≤ X₂ ∧ X₃ ≤ 0 ∧ 0 ≤ X₃ for location outer
+
+Problem after Preprocessing
+Start: start
+Program_Vars: X₀, X₁, X₂, X₃
+Temp_Vars:
+Locations: budget, done, finish, init, inner, outer, start
+Return Locations:
+Transitions:
+t₇: budget(X₀, X₁, X₂, X₃) → budget(X₀, X₁-1, X₂, X₃-1) :|: 1 ≤ X₁ ∧ 1 ≤ X₃ ∧ 1 ≤ X₂ ∧ X₂ ≤ X₀ ∧ X₃ ≤ X₁ ∧ X₃ ≤ X₂ ∧ 0 ≤ X₃
+t₈: budget(X₀, X₁, X₂, X₃) → outer(X₀, X₁, X₂-1, X₃) :|: X₃ ≤ 0 ∧ 1 ≤ X₂ ∧ X₂ ≤ X₀ ∧ X₃ ≤ X₁ ∧ X₃ ≤ X₂ ∧ 0 ≤ X₃
+t₉: budget(X₀, X₁, X₂, X₃) → outer(X₀, X₁, X₂-1, X₃) :|: X₁ ≤ 0 ∧ 1 ≤ X₂ ∧ X₂ ≤ X₀ ∧ X₃ ≤ X₁ ∧ X₃ ≤ X₂ ∧ 0 ≤ X₃
+t₁₂: finish(X₀, X₁, X₂, X₃) → done(X₀, X₁, X₂, X₃) :|: X₁ ≤ 0 ∧ X₁ ≤ X₀ ∧ 0 ≤ X₁ ∧ 0 ≤ X₂ ∧ X₂ ≤ 0 ∧ 0 ≤ X₃ ∧ X₃ ≤ 0
+t₁₁: finish(X₀, X₁, X₂, X₃) → finish(X₀, X₁-1, X₂, X₃) :|: 1 ≤ X₁ ∧ X₁ ≤ X₀ ∧ 0 ≤ X₁ ∧ 0 ≤ X₂ ∧ X₂ ≤ 0 ∧ 0 ≤ X₃ ∧ X₃ ≤ 0
+t₁: init(X₀, X₁, X₂, X₃) → init(X₀, X₁, X₂, X₃-1) :|: 1 ≤ X₃ ∧ 0 ≤ X₀ ∧ X₃ ≤ X₁ ∧ 0 ≤ X₂ ∧ 0 ≤ X₃
+t₂: init(X₀, X₁, X₂, X₃) → outer(X₀, X₂, X₀, X₃) :|: X₃ ≤ 0 ∧ 0 ≤ X₀ ∧ X₃ ≤ X₁ ∧ 0 ≤ X₂ ∧ 0 ≤ X₃
+t₅: inner(X₀, X₁, X₂, X₃) → budget(X₀, X₁, X₂, X₂) :|: X₂ ≤ X₁ ∧ X₃ ≤ 0 ∧ 1 ≤ X₂ ∧ X₂ ≤ X₀ ∧ X₃ ≤ X₀ ∧ 0 ≤ X₁
+t₆: inner(X₀, X₁, X₂, X₃) → budget(X₀, X₁, X₂, X₁) :|: 1+X₁ ≤ X₂ ∧ X₃ ≤ 0 ∧ 1 ≤ X₂ ∧ X₂ ≤ X₀ ∧ X₃ ≤ X₀ ∧ 0 ≤ X₁
+t₄: inner(X₀, X₁, X₂, X₃) → inner(X₀, X₁, X₂, X₃-1) :|: 1 ≤ X₃ ∧ 1 ≤ X₂ ∧ X₂ ≤ X₀ ∧ X₃ ≤ X₀ ∧ 0 ≤ X₁
+t₁₀: outer(X₀, X₁, X₂, X₃) → finish(X₀, X₀, X₂, X₃) :|: X₂ ≤ 0 ∧ X₂ ≤ X₀ ∧ 0 ≤ X₁ ∧ 0 ≤ X₂ ∧ 0 ≤ X₃ ∧ X₃ ≤ 0
+t₃: outer(X₀, X₁, X₂, X₃) → inner(X₀, X₁, X₂, X₀) :|: 1 ≤ X₂ ∧ X₂ ≤ X₀ ∧ 0 ≤ X₁ ∧ 0 ≤ X₂ ∧ 0 ≤ X₃ ∧ X₃ ≤ 0
+t₀: start(X₀, X₁, X₂, X₃) → init(X₀, X₁, X₂, X₁) :|: 0 ≤ X₀ ∧ 0 ≤ X₁ ∧ 0 ≤ X₂
+
+Show Graph Show Dependency Graph
+MPRF for transition t₁: init(X₀, X₁, X₂, X₃) → init(X₀, X₁, X₂, X₃-1) :|: 1 ≤ X₃ ∧ 0 ≤ X₀ ∧ X₃ ≤ X₁ ∧ 0 ≤ X₂ ∧ 0 ≤ X₃ of depth 1:
+new bound:
+
+1 + X₁ {O(n)}
+
+MPRF:
+• init: [1+X₃]
+
+Show Graph
+MPRF for transition t₃: outer(X₀, X₁, X₂, X₃) → inner(X₀, X₁, X₂, X₀) :|: 1 ≤ X₂ ∧ X₂ ≤ X₀ ∧ 0 ≤ X₁ ∧ 0 ≤ X₂ ∧ 0 ≤ X₃ ∧ X₃ ≤ 0 of depth 1:
+new bound:
+
+1 + 2⋅X₀ {O(n)}
+
+MPRF:
+• budget: [X₂]
+• inner: [X₂]
+• outer: [1+X₂]
+
+Show Graph
+MPRF for transition t₅: inner(X₀, X₁, X₂, X₃) → budget(X₀, X₁, X₂, X₂) :|: X₂ ≤ X₁ ∧ X₃ ≤ 0 ∧ 1 ≤ X₂ ∧ X₂ ≤ X₀ ∧ X₃ ≤ X₀ ∧ 0 ≤ X₁ of depth 1:
+new bound:
+
+2⋅X₀ {O(n)}
+
+MPRF:
+• budget: [X₂-1]
+• inner: [X₂]
+• outer: [X₂]
+
+Show Graph
+MPRF for transition t₆: inner(X₀, X₁, X₂, X₃) → budget(X₀, X₁, X₂, X₁) :|: 1+X₁ ≤ X₂ ∧ X₃ ≤ 0 ∧ 1 ≤ X₂ ∧ X₂ ≤ X₀ ∧ X₃ ≤ X₀ ∧ 0 ≤ X₁ of depth 1:
+new bound:
+
+2⋅X₀ {O(n)}
+
+MPRF:
+• budget: [X₂-1]
+• inner: [X₂]
+• outer: [X₂]
+
+Show Graph
+MPRF for transition t₇: budget(X₀, X₁, X₂, X₃) → budget(X₀, X₁-1, X₂, X₃-1) :|: 1 ≤ X₁ ∧ 1 ≤ X₃ ∧ 1 ≤ X₂ ∧ X₂ ≤ X₀ ∧ X₃ ≤ X₁ ∧ X₃ ≤ X₂ ∧ 0 ≤ X₃ of depth 1:
+new bound:
+
+2⋅X₀ + 2⋅X₂ {O(n)}
+
+MPRF:
+• budget: [X₁+X₂]
+• inner: [X₁+X₂]
+• outer: [X₁+X₂]
+
+Show Graph
+MPRF for transition t₈: budget(X₀, X₁, X₂, X₃) → outer(X₀, X₁, X₂-1, X₃) :|: X₃ ≤ 0 ∧ 1 ≤ X₂ ∧ X₂ ≤ X₀ ∧ X₃ ≤ X₁ ∧ X₃ ≤ X₂ ∧ 0 ≤ X₃ of depth 1:
+new bound:
+
+1 + 2⋅X₀ + 2⋅X₂ {O(n)}
+
+MPRF:
+• budget: [1+X₁+X₂-X₃]
+• inner: [1+X₁+X₂]
+• outer: [1+X₁+X₂]
+
+Show Graph
+MPRF for transition t₉: budget(X₀, X₁, X₂, X₃) → outer(X₀, X₁, X₂-1, X₃) :|: X₁ ≤ 0 ∧ 1 ≤ X₂ ∧ X₂ ≤ X₀ ∧ X₃ ≤ X₁ ∧ X₃ ≤ X₂ ∧ 0 ≤ X₃ of depth 1:
+new bound:
+
+1 + 2⋅X₀ {O(n)}
+
+MPRF:
+• budget: [1+X₂]
+• inner: [1+X₂]
+• outer: [1+X₂]
+
+Show Graph
+MPRF for transition t₄: inner(X₀, X₁, X₂, X₃) → inner(X₀, X₁, X₂, X₃-1) :|: 1 ≤ X₃ ∧ 1 ≤ X₂ ∧ X₂ ≤ X₀ ∧ X₃ ≤ X₀ ∧ 0 ≤ X₁ of depth 1:
+new bound:
+
+2⋅X₀ + 8⋅X₀⋅X₀ {O(n^2)}
+
+MPRF:
+• budget: [X₀]
+• inner: [X₃]
+• outer: [X₀]
+
+Show Graph
+Cut unsatisfiable transition [t₅: inner→budget; t₆: inner→budget; t₉₁: inner→budget; t₉₂: inner→budget]
+
+Found invariant 0 ≤ X₀ ∧ X₃ ≤ X₁ ∧ 0 ≤ X₂ ∧ 0 ≤ X₃ for location init
+
+Found invariant 1+X₃ ≤ X₀ ∧ X₂ ≤ X₀ ∧ 0 ≤ X₁ ∧ 1 ≤ X₂ ∧ 0 ≤ X₃ for location inner_v1
+
+Found invariant X₂ ≤ X₀ ∧ 0 ≤ X₁ ∧ 1 ≤ X₂ ∧ X₃ ≤ X₀ ∧ X₀ ≤ X₃ for location inner
+
+Found invariant X₁ ≤ X₀ ∧ 0 ≤ X₁ ∧ X₂ ≤ 0 ∧ 0 ≤ X₂ ∧ X₃ ≤ 0 ∧ 0 ≤ X₃ for location finish
+
+Found invariant X₂ ≤ X₀ ∧ X₃ ≤ X₁ ∧ 1 ≤ X₂ ∧ X₃ ≤ X₂ ∧ 0 ≤ X₃ for location budget
+
+Found invariant 0 ≤ X₀ ∧ X₁ ≤ 0 ∧ 0 ≤ X₁ ∧ X₂ ≤ 0 ∧ 0 ≤ X₂ ∧ X₃ ≤ 0 ∧ 0 ≤ X₃ for location done
+
+Found invariant X₂ ≤ X₀ ∧ 0 ≤ X₁ ∧ 0 ≤ X₂ ∧ X₃ ≤ 0 ∧ 0 ≤ X₃ for location outer
+
+MPRF for transition t₁₁: finish(X₀, X₁, X₂, X₃) → finish(X₀, X₁-1, X₂, X₃) :|: 1 ≤ X₁ ∧ X₁ ≤ X₀ ∧ 0 ≤ X₁ ∧ 0 ≤ X₂ ∧ X₂ ≤ 0 ∧ 0 ≤ X₃ ∧ X₃ ≤ 0 of depth 1:
+new bound:
+
+1 + 6⋅X₀ {O(n)}
+
+MPRF:
+• finish: [1+X₁]
+
+Show Graph
+All Bounds
+Timebounds
+Overall timebound:9 + 20⋅X₀ + 8⋅X₀⋅X₀ + X₁ + 4⋅X₂ {O(n^2)}
+t₀: 1 {O(1)}
+t₁: 1 + X₁ {O(n)}
+t₂: 1 {O(1)}
+t₃: 1 + 2⋅X₀ {O(n)}
+t₄: 2⋅X₀ + 8⋅X₀⋅X₀ {O(n^2)}
+t₅: 2⋅X₀ {O(n)}
+t₆: 2⋅X₀ {O(n)}
+t₇: 2⋅X₀ + 2⋅X₂ {O(n)}
+t₈: 1 + 2⋅X₀ + 2⋅X₂ {O(n)}
+t₉: 1 + 2⋅X₀ {O(n)}
+t₁₀: 1 {O(1)}
+t₁₁: 1 + 6⋅X₀ {O(n)}
+t₁₂: 1 {O(1)}
+
+Costbounds
+Overall costbound: 9 + 20⋅X₀ + 8⋅X₀⋅X₀ + X₁ + 4⋅X₂ {O(n^2)}
+t₀: 1 {O(1)}
+t₁: 1 + X₁ {O(n)}
+t₂: 1 {O(1)}
+t₃: 1 + 2⋅X₀ {O(n)}
+t₄: 2⋅X₀ + 8⋅X₀⋅X₀ {O(n^2)}
+t₅: 2⋅X₀ {O(n)}
+t₆: 2⋅X₀ {O(n)}
+t₇: 2⋅X₀ + 2⋅X₂ {O(n)}
+t₈: 1 + 2⋅X₀ + 2⋅X₂ {O(n)}
+t₉: 1 + 2⋅X₀ {O(n)}
+t₁₀: 1 {O(1)}
+t₁₁: 1 + 6⋅X₀ {O(n)}
+t₁₂: 1 {O(1)}
+
+Sizebounds
+t₀, X₀: X₀ {O(n)}
+t₀, X₁: X₁ {O(n)}
+t₀, X₂: X₂ {O(n)}
+t₀, X₃: X₁ {O(n)}
+t₁, X₀: X₀ {O(n)}
+t₁, X₁: X₁ {O(n)}
+t₁, X₂: X₂ {O(n)}
+t₁, X₃: X₁ {O(n)}
+t₂, X₀: 2⋅X₀ {O(n)}
+t₂, X₁: 2⋅X₂ {O(n)}
+t₂, X₂: 2⋅X₀ {O(n)}
+t₂, X₃: 0 {O(1)}
+t₃, X₀: 2⋅X₀ {O(n)}
+t₃, X₁: 2⋅X₂ {O(n)}
+t₃, X₂: 2⋅X₀ {O(n)}
+t₃, X₃: 6⋅X₀ {O(n)}
+t₄, X₀: 2⋅X₀ {O(n)}
+t₄, X₁: 2⋅X₂ {O(n)}
+t₄, X₂: 2⋅X₀ {O(n)}
+t₄, X₃: 6⋅X₀ {O(n)}
+t₅, X₀: 2⋅X₀ {O(n)}
+t₅, X₁: 2⋅X₂ {O(n)}
+t₅, X₂: 2⋅X₀ {O(n)}
+t₅, X₃: 2⋅X₀ {O(n)}
+t₆, X₀: 2⋅X₀ {O(n)}
+t₆, X₁: 2⋅X₂ {O(n)}
+t₆, X₂: 2⋅X₀ {O(n)}
+t₆, X₃: 2⋅X₂ {O(n)}
+t₇, X₀: 2⋅X₀ {O(n)}
+t₇, X₁: 2⋅X₂ {O(n)}
+t₇, X₂: 2⋅X₀ {O(n)}
+t₇, X₃: 2⋅X₀ + 2⋅X₂ {O(n)}
+t₈, X₀: 2⋅X₀ {O(n)}
+t₈, X₁: 2⋅X₂ {O(n)}
+t₈, X₂: 2⋅X₀ {O(n)}
+t₈, X₃: 0 {O(1)}
+t₉, X₀: 2⋅X₀ {O(n)}
+t₉, X₁: 0 {O(1)}
+t₉, X₂: 2⋅X₀ {O(n)}
+t₉, X₃: 0 {O(1)}
+t₁₀, X₀: 6⋅X₀ {O(n)}
+t₁₀, X₁: 6⋅X₀ {O(n)}
+t₁₀, X₂: 0 {O(1)}
+t₁₀, X₃: 0 {O(1)}
+t₁₁, X₀: 6⋅X₀ {O(n)}
+t₁₁, X₁: 6⋅X₀ {O(n)}
+t₁₁, X₂: 0 {O(1)}
+t₁₁, X₃: 0 {O(1)}
+t₁₂, X₀: 12⋅X₀ {O(n)}
+t₁₂, X₁: 0 {O(1)}
+t₁₂, X₂: 0 {O(1)}
+t₁₂, X₃: 0 {O(1)}
+
+KoAT2 version v2.7.0-19-gf656508 (Z3 4.16.0.0)
