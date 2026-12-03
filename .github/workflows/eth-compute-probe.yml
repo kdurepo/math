@@ -1,0 +1,36 @@
+name: ETH compute probe
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/eth-compute-probe.yml'
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Fetch upstream
+        run: |
+          git clone --filter=blob:none --no-checkout https://github.com/openai/math.git upstream
+          git -C upstream checkout 7ef5c0cc5ca4b0e072b7a050fca09ab24bc6fa3a
+      - name: Inspect executable definitions
+        run: |
+          cd upstream/lean
+          rg -n 'def countingProgram|def locatedStep|def locatedInit|def encodeCNF|def command|noncomputable section' OAI/Algorithms/SubexponentialSAT/SqrtLogSpace/NativeLeafProgram.lean
+          rg -n 'def countingProgram|def locatedStep|def locatedInit|def encodeCNF' OAI/Algorithms/SubexponentialSAT > ../../compute-definitions.txt
+          cat ../../compute-definitions.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: compute-definitions
+          path: compute-definitions.txt
+      - name: Install Lean
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Probe minimal leaf module
+        working-directory: upstream/lean
+        run: |
+          lake exe cache get OAI.Algorithms.SubexponentialSAT.SqrtLogSpace.NativeLeafProgram
+          lake build OAI.Algorithms.SubexponentialSAT.SqrtLogSpace.NativeLeafProgram
+          printf '%s\n' 'import OAI.Algorithms.SubexponentialSAT.SqrtLogSpace.NativeLeafProgram' 'def busyProbe := OAI.Algorithms.SubexponentialSAT.SqrtLogSpace.NativeLeafProgram.command 3' > BusyProbe.lean
+          lake env lean BusyProbe.lean
