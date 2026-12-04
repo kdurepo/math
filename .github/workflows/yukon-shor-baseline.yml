@@ -1,0 +1,35 @@
+name: Yukon Shor baseline verification
+on:
+  push:
+    branches: [yukon-shor]
+    paths: ['.github/workflows/yukon-shor-baseline.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout upstream baseline
+        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          repository: Layr-Labs/shor-ecdlp-lean
+          ref: f1727c42cd86c24b8e6505aa3d33ae8b9a8ed104
+          persist-credentials: false
+      - name: Setup pinned toolchain
+        run: ./setup.sh
+      - name: Verify upstream baseline
+        run: ./benchmark.sh
+      - name: Report baseline
+        run: |
+          cat scripts/score.json
+          jq -e '.score | type == "number"' scripts/score.json
+          jq . scripts/score.json >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload baseline evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: upstream-baseline-score
+          path: scripts/score.json
+          if-no-files-found: warn
