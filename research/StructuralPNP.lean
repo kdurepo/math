@@ -892,6 +892,194 @@ theorem eliminate_cnf_size (v : Nat) (F : List (RClause Nat)) :
 #print axioms general_unsat_correct
 #print axioms eliminate_cnf_size
 
+/-! General SAT: eliminate only opposite-sign pivot clauses, retaining neutral
+clauses once. Drop tautologies containing both pivot signs, deduplicate the
+residual, and visit only variables occurring in the original input.
+No polynomial bound for arbitrary SAT is asserted. -/
+
+def dpNeutral (v : Nat) (F : List (RClause Nat)) : List (RClause Nat) :=
+  (F.filter fun c => decide ((v,true) ∉ c ∧ (v,false) ∉ c)).map (dropPivot v)
+
+def dpSide (v : Nat) (s : Bool) (F : List (RClause Nat)) : List (RClause Nat) :=
+  (F.filter fun c => decide ((v,s) ∈ c ∧ (v,!s) ∉ c)).map (dropPivot v)
+
+def dpRaw (v : Nat) (F : List (RClause Nat)) : List (RClause Nat) :=
+  resolveBlocks (dpNeutral v F) (dpSide v true F) (dpSide v false F)
+
+theorem dp_raw_pointwise (a : Nat → Bool) (v : Nat) (F : List (RClause Nat)) :
+    cnfHolds a (dpRaw v F) ↔
+      ∃ b : Bool, cnfHolds (Function.update a v b) F := by
+  unfold dpRaw
+  rw [resolve_blocks_correct]
+  constructor
+  · rintro ⟨b,hz,hp,hn⟩
+    refine ⟨b, ?_⟩
+    intro c hc
+    apply (clause_update_iff a v b c).mpr
+    by_cases ht : (v,true) ∈ c
+    · by_cases hf : (v,false) ∈ c
+      · left
+        cases b
+        · exact hf
+        · exact ht
+      · have hm : dropPivot v c ∈ dpSide v true F := by
+          unfold dpSide
+          exact List.mem_map.mpr ⟨c, by simp [hc,ht,hf], rfl⟩
+        rcases hp _ hm with hb | hs
+        · exact Or.inl (by simpa [hb] using ht)
+        · exact Or.inr hs
+    · by_cases hf : (v,false) ∈ c
+      · have hm : dropPivot v c ∈ dpSide v false F := by
+          unfold dpSide
+          exact List.mem_map.mpr ⟨c, by simp [hc,ht,hf], rfl⟩
+        rcases hn _ hm with hb | hs
+        · exact Or.inl (by simpa [hb] using hf)
+        · exact Or.inr hs
+      · right
+        apply hz
+        unfold dpNeutral
+        exact List.mem_map.mpr ⟨c, by simp [hc,ht,hf], rfl⟩
+  · rintro ⟨b,h⟩
+    refine ⟨b, ?_, ?_, ?_⟩
+    · intro c hc
+      unfold dpNeutral at hc
+      obtain ⟨d,hd,rfl⟩ := List.mem_map.mp hc
+      have hd' : d ∈ F ∧ ((v,true) ∉ d ∧ (v,false) ∉ d) := by simpa using hd
+      have hh := (clause_update_iff a v b d).mp (h d hd'.1)
+      cases b
+      · exact hh.resolve_left hd'.2.2
+      · exact hh.resolve_left hd'.2.1
+    · intro c hc
+      unfold dpSide at hc
+      obtain ⟨d,hd,rfl⟩ := List.mem_map.mp hc
+      have hd' : d ∈ F ∧ ((v,true) ∈ d ∧ (v,false) ∉ d) := by simpa using hd
+      cases b
+      · exact Or.inr (((clause_update_iff a v false d).mp (h d hd'.1)).resolve_left hd'.2.2)
+      · exact Or.inl rfl
+    · intro c hc
+      unfold dpSide at hc
+      obtain ⟨d,hd,rfl⟩ := List.mem_map.mp hc
+      have hd' : d ∈ F ∧ ((v,false) ∈ d ∧ (v,true) ∉ d) := by simpa using hd
+      cases b
+      · exact Or.inl rfl
+      · exact Or.inr (((clause_update_iff a v true d).mp (h d hd'.1)).resolve_left hd'.2.2)
+
+def dpClean (F : List (RClause Nat)) : List (RClause Nat) :=
+  (F.map List.eraseDups).eraseDups
+
+theorem dp_clean_correct (a : Nat → Bool) (F : List (RClause Nat)) :
+    cnfHolds a (dpClean F) ↔ cnfHolds a F := by
+  constructor
+  · intro h c hc
+    have hm : c.eraseDups ∈ dpClean F := by
+      unfold dpClean
+      exact List.mem_eraseDups.mpr (List.mem_map.mpr ⟨c,hc,rfl⟩)
+    obtain ⟨l,hl,hv⟩ := h _ hm
+    exact ⟨l, List.mem_eraseDups.mp hl, hv⟩
+  · intro h c hc
+    unfold dpClean at hc
+    obtain ⟨d,hd,rfl⟩ := List.mem_map.mp (List.mem_eraseDups.mp hc)
+    obtain ⟨l,hl,hv⟩ := h d hd
+    exact ⟨l, List.mem_eraseDups.mpr hl, hv⟩
+
+def dpEliminate (v : Nat) (F : List (RClause Nat)) : List (RClause Nat) :=
+  dpClean (dpRaw v F)
+
+theorem dp_eliminate_sat (v : Nat) (F : List (RClause Nat)) :
+    (∃ a : Nat → Bool, cnfHolds a (dpEliminate v F)) ↔
+      ∃ a : Nat → Bool, cnfHolds a F := by
+  constructor
+  · rintro ⟨a,ha⟩
+    have hr := (dp_clean_correct a (dpRaw v F)).mp ha
+    obtain ⟨b,hb⟩ := (dp_raw_pointwise a v F).mp hr
+    exact ⟨Function.update a v b,hb⟩
+  · rintro ⟨a,ha⟩
+    refine ⟨a, (dp_clean_correct a (dpRaw v F)).mpr ?_⟩
+    exact (dp_raw_pointwise a v F).mpr ⟨a v, by simpa using ha⟩
+
+/-- Exact number of clauses before deduplication, including neutral clauses once. -/
+theorem dp_raw_size (v : Nat) (F : List (RClause Nat)) :
+    (dpRaw v F).length = (dpNeutral v F).length +
+      (dpSide v true F).length * (dpSide v false F).length :=
+  resolve_blocks_size _ _ _
+
+theorem dp_eliminate_cover (v : Nat) (vs : List Nat) (F : List (RClause Nat))
+    (h : ∀ c ∈ F, ∀ l ∈ c, l.1 ∈ v::vs) :
+    ∀ c ∈ dpEliminate v F, ∀ l ∈ c, l.1 ∈ vs := by
+  have group (p : RClause Nat → Bool) (d : RClause Nat)
+      (hd : d ∈ (F.filter p).map (dropPivot v)) :
+      ∀ l ∈ d, l.1 ∈ vs := by
+    obtain ⟨e,he,rfl⟩ := List.mem_map.mp hd
+    intro l hl
+    have hl' : l ∈ e ∧ l.1 ≠ v := by simpa [dropPivot] using hl
+    rcases List.mem_cons.mp (h e (List.mem_filter.mp he).1 l hl'.1) with hv | hv
+    · exact False.elim (hl'.2 hv)
+    · exact hv
+  intro c hc l hl
+  unfold dpEliminate dpClean at hc
+  obtain ⟨d,hd,rfl⟩ := List.mem_map.mp (List.mem_eraseDups.mp hc)
+  have hl' : l ∈ d := List.mem_eraseDups.mp hl
+  unfold dpRaw resolveBlocks at hd
+  rcases List.mem_append.mp hd with hz | hp
+  · exact group _ d hz l hl'
+  · obtain ⟨p,hp,hm⟩ := List.mem_flatMap.mp hp
+    obtain ⟨q,hq,rfl⟩ := List.mem_map.mp hm
+    rcases List.mem_append.mp hl' with hpl | hql
+    · exact group _ p hp l hpl
+    · exact group _ q hq l hql
+
+def dpSolve : List Nat → List (RClause Nat) → Bool
+  | [], F => F.isEmpty
+  | v::vs, F =>
+    if [] ∈ F then false else dpSolve vs (dpEliminate v F)
+
+theorem dp_solve_correct (vs : List Nat) (F : List (RClause Nat))
+    (h : ∀ c ∈ F, ∀ l ∈ c, l.1 ∈ vs) :
+    dpSolve vs F = true ↔ ∃ a : Nat → Bool, cnfHolds a F := by
+  induction vs generalizing F with
+  | nil =>
+    cases F with
+    | nil => simp [dpSolve, cnfHolds]
+    | cons c cs =>
+      constructor
+      · simp [dpSolve]
+      · rintro ⟨a,ha⟩
+        obtain ⟨l,hl,_⟩ := ha c (by simp)
+        have hh := h c (by simp) l hl
+        simp at hh
+  | cons v vs ih =>
+    by_cases he : [] ∈ F
+    · have hn : ¬ ∃ a : Nat → Bool, cnfHolds a F := by
+        rintro ⟨a,ha⟩
+        simpa [clauseHolds] using ha [] he
+      simp [dpSolve, he, hn]
+    · rw [dpSolve, if_neg he, ih _ (dp_eliminate_cover v vs F h), dp_eliminate_sat]
+
+def generalSATReduced (F : List (RClause Nat)) : Bool :=
+  dpSolve ((F.flatMap fun c => c.map Prod.fst).eraseDups) F
+
+/-- General finite CNF, no width or variable-number restriction. -/
+theorem general_sat_reduced_correct (F : List (RClause Nat)) :
+    generalSATReduced F = true ↔ ∃ a : Nat → Bool, cnfHolds a F := by
+  apply dp_solve_correct
+  intro c hc l hl
+  apply List.mem_eraseDups.mpr
+  exact List.mem_flatMap.mpr ⟨c,hc,List.mem_map.mpr ⟨l,hl,rfl⟩⟩
+
+theorem general_sat_reduced_agrees (F : List (RClause Nat)) :
+    generalSATReduced F = generalSAT F := by
+  have h := (general_sat_reduced_correct F).trans (general_sat_correct F).symm
+  cases hr : generalSATReduced F <;> cases hg : generalSAT F <;> simp_all
+
+#print axioms dp_raw_pointwise
+#print axioms dp_clean_correct
+#print axioms dp_eliminate_sat
+#print axioms dp_raw_size
+#print axioms dp_eliminate_cover
+#print axioms dp_solve_correct
+#print axioms general_sat_reduced_correct
+#print axioms general_sat_reduced_agrees
+
 /-! ## End-to-end execution cost of the existing solver
 
 Unit-cost list-operation accounting model. The clause and literal visits,
