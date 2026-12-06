@@ -1,0 +1,58 @@
+name: Left to Solve - exact matching count
+on:
+  push:
+    branches: [lefttosolve/mo-448115]
+    paths:
+      - 'proofs/mo-448115.lean'
+      - '.github/workflows/left-to-solve-mo-448115.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: lefttosolve-mo-448115
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare official checker and pinned Lean project
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/lefttosolve2/open-math-agents.git "$RUNNER_TEMP/oma"
+          cd "$RUNNER_TEMP/oma"
+          git sparse-checkout set tools data statements
+          git rev-parse HEAD
+          PIN=$(python3 -c 'import json; print(json.load(open("data/catalog.json"))["meta"]["upstreamCommit"])')
+          FC="$RUNNER_TEMP/formal-conjectures"
+          git init "$FC"
+          git -C "$FC" remote add origin https://github.com/google-deepmind/formal-conjectures.git
+          git -C "$FC" fetch --depth 1 origin "$PIN"
+          git -C "$FC" checkout --detach FETCH_HEAD
+          curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+          bash "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.elan/bin:$PATH"
+          cd "$FC"
+          lake exe cache get
+      - name: Verify original statement and audit axioms
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/oma"
+          mkdir -p proofs
+          cp "$GITHUB_WORKSPACE/proofs/mo-448115.lean" proofs/
+          OMA_FC="$RUNNER_TEMP/formal-conjectures" OMA_CHECK_GIT_SOURCE=1 bash tools/check.sh proofs/mo-448115.lean "$RUNNER_TEMP/verdict.json"
+          cat "$RUNNER_TEMP/verdict.json"
+          python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["verdict"] == "accepted"' "$RUNNER_TEMP/verdict.json"
+      - name: Save verdict
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lefttosolve-verdict
+          path: ${{ runner.temp }}/verdict.json
+          if-no-files-found: warn
