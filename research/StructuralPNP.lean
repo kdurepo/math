@@ -646,4 +646,23 @@ theorem exact_decider_transport (p : Polynomial Nat)
 #print axioms projectionLeaves_exact
 #print axioms exact_decider_transport
 
+/-! Bounded automated proof search for the actual open computational obligation.
+This diagnostic is deliberately NOT a theorem of UniversalPolyDecision.
+A successful candidate requires a separate declaration and axiom audit. -/
+set_option maxHeartbeats 800000 in
+example : True := by
+  first
+  | have candidate : UniversalPolyDecision := by
+      unfold UniversalPolyDecision
+      intro p R hR
+      first
+      | (solve_by_elim; done)
+      | (exact?; done)
+      | (aesop (config := { maxRuleApplications := 32 }); done)
+      | (grind; done)
+    trace "UNIVERSAL_PROBE: candidate found; separate kernel and axiom audit required"
+    exact True.intro
+  | trace "UNIVERSAL_PROBE: bounded tactic search did not prove the open obligation"
+    exact True.intro
+
 end StructuralPNP
