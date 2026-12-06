@@ -1069,11 +1069,12 @@ def massCost (s : Nat) : Nat :=
   1 + 4*s + (s+1)*(s+1) + s*s
 
 theorem mass_cost_mono {a b : Nat} (h : a ≤ b) : massCost a ≤ massCost b := by
-  have h1 := Nat.mul_le_mul_left 4 h
-  have h2 := Nat.mul_le_mul (Nat.succ_le_succ h) (Nat.succ_le_succ h)
-  have h3 := Nat.mul_le_mul h h
+  have h1 : 4*a ≤ 4*b := Nat.mul_le_mul_left 4 h
+  have hs : a+1 ≤ b+1 := Nat.add_le_add_right h 1
+  have h2 : (a+1)*(a+1) ≤ (b+1)*(b+1) := Nat.mul_le_mul hs hs
+  have h3 : a*a ≤ b*b := Nat.mul_le_mul h h
   unfold massCost
-  omega
+  exact Nat.add_le_add (Nat.add_le_add (Nat.add_le_add_left h1 1) h2) h3
 
 theorem elimination_work_le_mass (v : Nat) (F : List (RClause Nat)) :
     eliminationWork v F ≤ massCost (cnfMass F) := by
@@ -1199,25 +1200,19 @@ theorem clause_bound_upper (c : RClause Nat) (n : Nat)
     exact max_le (by omega) (ih ht)
 
 theorem dense_peak_bound (n : Nat) : formulaBound (densePeakInput n) = n+1 := by
-  have hlo : n < formulaBound (densePeakInput n) :=
-    formula_bound_correct _ _ (by simp [densePeakInput]) (n,true) (by simp)
-  have hc : clauseBound ([(n,true),(n,false)] ++
-      (List.range n).map (fun i => (i,true))) ≤ n+1 := by
+  let C : RClause Nat := (List.range n).map (fun i => (i,true))
+  have hc : clauseBound C ≤ n := by
     apply clause_bound_upper
     intro l hl
-    rcases List.mem_append.mp hl with hl | hl
-    · simp at hl
-      rcases hl with he | he <;> rw [he] <;> simp
-    · obtain ⟨i,hi,rfl⟩ := List.mem_map.mp hl
-      have h := List.mem_range.mp hi
-      omega
-  have hup : formulaBound (densePeakInput n) ≤ n+1 := by
-    simpa [densePeakInput, formulaBound, clauseBound] using hc
-  omega
+    change l ∈ (List.range n).map (fun i => (i,true)) at hl
+    obtain ⟨i,hi,rfl⟩ := List.mem_map.mp hl
+    exact List.mem_range.mp hi
+  have hh : clauseBound C ≤ n+1 := hc.trans (Nat.le_succ n)
+  change max (max (n+1) (max (n+1) (clauseBound C))) (max 0 (max 0 0)) = n+1
+  simp [max_eq_left hh]
 
 theorem dense_peak_mass (n : Nat) : cnfMass (densePeakInput n) = n+5 := by
   simp [densePeakInput, cnfMass]
-  omega
 
 /-- Explicit double-exponential peak lower bound for a linear-mass family.
 It is a lower bound for THIS implementation, not for SAT in general. -/
