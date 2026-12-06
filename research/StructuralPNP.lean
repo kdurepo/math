@@ -1270,22 +1270,41 @@ example : True := by
     match goals with
     | [_, gU] =>
       Lean.Elab.Tactic.setGoals [gU]
-      Lean.Elab.Tactic.evalTactic
-        (← `(tactic| unfold UniversalPolyDecision; intro p R hR))
-      Lean.logInfo "BACKWARD_STEP_2: exact verifier projection in the original computation model"
+      Lean.Elab.Tactic.evalTactic (← `(tactic|
+        unfold UniversalPolyDecision
+        intro p R hR
+        have hc : ∀ x : List Bool,
+            decide (0 < (words (p.eval x.length)).countP
+              (fun w => R (x,w))) = true ↔
+            ∃ w : List Bool, w.length ≤ p.eval x.length ∧ R (x,w) = true := by
+          intro x
+          simp only [← count_exact, decide_eq_true_eq, count_pos]
+        first
+        | apply exact_decider_transport
+          swap
+          exact hc
+        | refine exact_decider_transport p R _ ?_ hc))
+      Lean.logInfo "BACKWARD_STEP_2: executable candidate derived from existing enumeration specification"
       Lean.Elab.Tactic.evalTactic (← `(tactic| trace_state))
-      Lean.Elab.Tactic.evalTactic
-        (← `(tactic| try (first | (solve_by_elim; done) | (exact?; done) |
-          (aesop (config := { maxRuleApplications := 32 }); done) | (grind; done))))
-      let remaining ← Lean.Elab.Tactic.getGoals
-      if remaining.isEmpty then
-        Lean.logInfo "BACKWARD_SEARCH: candidate for projection; separate declaration and axiom audit required"
-      else
-        Lean.logInfo "BACKWARD_SEARCH: universal projection still open"
+      let obligations ← Lean.Elab.Tactic.getGoals
+      if obligations.length == 1 then
+        Lean.logInfo "BACKWARD_STEP_3: correctness discharged; inspect the sole remaining projection obligation"
         Lean.Elab.Tactic.evalTactic
-          (← `(tactic| apply exact_decider_transport))
-        Lean.logInfo "BACKWARD_STEP_3: algorithm synthesis, polynomial runtime, and correctness obligations"
-        Lean.Elab.Tactic.evalTactic (← `(tactic| trace_state))
+          (← `(tactic| try (first | (assumption; done) | (solve_by_elim; done) |
+            (exact?; done))))
+        let remaining ← Lean.Elab.Tactic.getGoals
+        if remaining.isEmpty then
+          Lean.logInfo "BACKWARD_SEARCH: candidate proof requires separate declaration and axiom audit"
+        else
+          Lean.logInfo "BACKWARD_SEARCH: polynomial runtime not established"
+          Lean.Elab.Tactic.evalTactic (← `(tactic| unfold IsPolyTime))
+          Lean.logInfo "BACKWARD_STEP_4: original Turing-machine polynomial-time target"
+          Lean.Elab.Tactic.evalTactic (← `(tactic| trace_state))
+          Lean.Elab.Tactic.evalTactic (← `(tactic| try apply Nonempty.intro))
+          Lean.logInfo "BACKWARD_STEP_5: machine witness construction obligation"
+          Lean.Elab.Tactic.evalTactic (← `(tactic| trace_state))
+      else
+        Lean.logInfo "BACKWARD_SEARCH: more than one projection obligation remains"
     | _ => Lean.logInfo "BACKWARD_SEARCH: unexpected goal structure"
     Lean.Elab.Tactic.setGoals saved
   trivial
