@@ -254,7 +254,9 @@ theorem fixed_order_cnf_lower (m k : Nat)
   have hi := (h a b).trans (equality_cnf_iff a b)
   by_cases he : a = b
   · have ht := hi.mpr he
-    simp [ht, he]
+    calc
+      accepts step out s (List.ofFn a ++ List.ofFn b) = true := ht
+      _ = decide (a = b) := (decide_eq_true he).symm
   · have hf : accepts step out s (List.ofFn a ++ List.ofFn b) = false := by
       cases hv : accepts step out s (List.ofFn a ++ List.ofFn b)
       · rfl
