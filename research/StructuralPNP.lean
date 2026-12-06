@@ -1840,7 +1840,9 @@ theorem branch_hard_visits (n : Nat) :
     simp only [(branch_hard_nonempty (n+1)).1, Bool.false_eq_true, if_false,
       branch_hard_step, branch_hard_rejects, Nat.add_zero, ih]
     have hp : 0 < 2^(n+2) := by positivity
-    rw [show n+1+2 = (n+2)+1 by omega, pow_succ]
+    have hp' : (2 : Nat)^(n+1+2) = 2^(n+2)*2 := by
+      rw [show n+1+2 = (n+2)+1 by omega, pow_succ]
+    rw [hp']
     omega
 
 theorem branch_hard_mass (n : Nat) : cnfMass (branchHard n) = 3*n+4 := by
@@ -1867,6 +1869,80 @@ theorem branch_total_conditional (F : List (RClause Nat)) (B : Nat)
 #print axioms branch_hard_visits
 #print axioms branch_hard_mass
 #print axioms branch_total_conditional
+
+/-! Restore the identical-residual reuse rule of the previous BUSY papers.
+In the decision semiring, OR of two identical residual decisions is that
+decision itself. This optimization does not assume a polynomial number of
+distinct residuals. For counting, the two equal contributions must instead
+be added (or multiplied by two). -/
+
+def paperReuseSAT : List Nat → List (RClause Nat) → Bool
+  | [], F => F.isEmpty
+  | v::vs, F =>
+    if [] ∈ F then false else if F.isEmpty then true else
+      let A := restrictCNF v false F
+      let B := restrictCNF v true F
+      if A = B then paperReuseSAT vs A
+      else paperReuseSAT vs A || paperReuseSAT vs B
+
+theorem paper_reuse_eq (vs : List Nat) (F : List (RClause Nat)) :
+    paperReuseSAT vs F = branchSAT vs F := by
+  induction vs generalizing F with
+  | nil => rfl
+  | cons v vs ih =>
+    by_cases he : [] ∈ F
+    · simp [paperReuseSAT, branchSAT, he]
+    · by_cases hz : F.isEmpty = true
+      · simp [paperReuseSAT, branchSAT, he, hz]
+      · by_cases hab : restrictCNF v false F = restrictCNF v true F
+        · simp [paperReuseSAT, branchSAT, he, hz, hab, ih]
+        · simp [paperReuseSAT, branchSAT, he, hz, hab, ih]
+
+def paperReuseGeneralSAT (F : List (RClause Nat)) : Bool :=
+  paperReuseSAT (dpVariables F) F
+
+theorem paper_reuse_general_correct (F : List (RClause Nat)) :
+    paperReuseGeneralSAT F = true ↔ ∃ a : Nat → Bool, cnfHolds a F := by
+  unfold paperReuseGeneralSAT
+  rw [paper_reuse_eq]
+  exact branch_general_correct F
+
+def paperReuseVisits : List Nat → List (RClause Nat) → Nat
+  | [], _ => 1
+  | v::vs, F =>
+    if [] ∈ F then 1 else if F.isEmpty then 1 else
+      let A := restrictCNF v false F
+      let B := restrictCNF v true F
+      if A = B then 1 + paperReuseVisits vs A
+      else 1 + paperReuseVisits vs A +
+        (if paperReuseSAT vs A then 0 else paperReuseVisits vs B)
+
+theorem paper_reuse_hard_visits (n : Nat) :
+    paperReuseVisits (hardOrder n) (branchHard n) = n+3 := by
+  induction n with
+  | zero => decide
+  | succ n ih =>
+    rw [hardOrder, paperReuseVisits, if_neg (branch_hard_nonempty (n+1)).2]
+    simp only [(branch_hard_nonempty (n+1)).1, Bool.false_eq_true,
+      if_false, branch_hard_step, if_pos rfl, ih]
+    omega
+
+/-- The original obstruction family is handled exactly by the old
+reuse rule, while both general correctness and the independent-component
+and weighted-elimination identities remain available. -/
+theorem paper_reuse_family_final (n : Nat) :
+    cnfMass (branchHard n) = 3*n+4 ∧
+    branchVisits (hardOrder n) (branchHard n) = 2^(n+2)-1 ∧
+    paperReuseVisits (hardOrder n) (branchHard n) = n+3 ∧
+    paperReuseSAT (hardOrder n) (branchHard n) = false := by
+  refine ⟨branch_hard_mass n, branch_hard_visits n,
+    paper_reuse_hard_visits n, ?_⟩
+  rw [paper_reuse_eq, branch_hard_rejects]
+
+#print axioms paper_reuse_eq
+#print axioms paper_reuse_general_correct
+#print axioms paper_reuse_hard_visits
+#print axioms paper_reuse_family_final
 
 /-! Concrete preprocessing machine for the known inclusion P ⊆ NP.
 It removes the first component's outer delimiter and discards the second
