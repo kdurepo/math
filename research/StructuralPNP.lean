@@ -2299,6 +2299,390 @@ theorem prefix_projection_polytime :
 
 #print axioms prefix_projection_polytime
 
+/-! Compose the previously verified prefix algorithm with an arbitrary
+polynomial-time decision machine. The two auxiliary Boolean stacks are
+disjoint from the decision machine's stacks. The old machine is simulated
+one statement per step, so no general composition axiom is needed. -/
+
+private def prefixSimGamma (M : Turing.FinTM2) : Sum Bool M.K → Type
+  | .inl _ => Bool
+  | .inr k => M.Γ k
+
+private def prefixSimStacks (M : Turing.FinTM2) (inp tmp : List Bool)
+    (T : (k : M.K) → List (M.Γ k)) :
+    (k : Sum Bool M.K) → List (prefixSimGamma M k)
+  | .inl false => inp
+  | .inl true => tmp
+  | .inr k => T k
+
+private theorem prefix_sim_update_old (M : Turing.FinTM2)
+    (inp tmp : List Bool) (T : (k : M.K) → List (M.Γ k))
+    (k : M.K) (v : List (M.Γ k)) :
+    Function.update (prefixSimStacks M inp tmp T) (Sum.inr k) v =
+      prefixSimStacks M inp tmp (Function.update T k v) := by
+  funext j
+  cases j with
+  | inl b => cases b <;> simp [prefixSimStacks, Function.update]
+  | inr j =>
+    by_cases h : j = k
+    · subst j
+      simp [prefixSimStacks]
+    · simp [prefixSimStacks, Function.update, h]
+
+private theorem prefix_sim_update_input (M : Turing.FinTM2)
+    (inp tmp : List Bool) (T : (k : M.K) → List (M.Γ k))
+    (v : List Bool) :
+    Function.update (prefixSimStacks M inp tmp T) (Sum.inl false) v =
+      prefixSimStacks M v tmp T := by
+  funext j
+  cases j with
+  | inl b => cases b <;> simp [prefixSimStacks, Function.update]
+  | inr j => simp [prefixSimStacks, Function.update]
+
+private theorem prefix_sim_update_temp (M : Turing.FinTM2)
+    (inp tmp : List Bool) (T : (k : M.K) → List (M.Γ k))
+    (v : List Bool) :
+    Function.update (prefixSimStacks M inp tmp T) (Sum.inl true) v =
+      prefixSimStacks M inp v T := by
+  funext j
+  cases j with
+  | inl b => cases b <;> simp [prefixSimStacks, Function.update]
+  | inr j => simp [prefixSimStacks, Function.update]
+
+private def prefixSimStmt (M : Turing.FinTM2) :
+    Turing.TM2.Stmt M.Γ M.Λ M.σ →
+    Turing.TM2.Stmt (prefixSimGamma M) (Sum (Fin 3) M.Λ) (Option Bool × M.σ)
+  | .push k f q => .push (.inr k) (fun v => f v.2) (prefixSimStmt M q)
+  | .peek k f q => .peek (.inr k) (fun v b => (v.1, f v.2 b)) (prefixSimStmt M q)
+  | .pop k f q => .pop (.inr k) (fun v b => (v.1, f v.2 b)) (prefixSimStmt M q)
+  | .load f q => .load (fun v => (v.1, f v.2)) (prefixSimStmt M q)
+  | .branch f q r => .branch (fun v => f v.2) (prefixSimStmt M q) (prefixSimStmt M r)
+  | .goto f => .goto (fun v => .inr (f v.2))
+  | .halt => .halt
+
+private def prefixSimCfg (M : Turing.FinTM2) (b : Option Bool)
+    (inp tmp : List Bool) (c : M.Cfg) :
+    Turing.TM2.Cfg (prefixSimGamma M) (Sum (Fin 3) M.Λ) (Option Bool × M.σ) :=
+  ⟨c.l.map Sum.inr, (b, c.var), prefixSimStacks M inp tmp c.stk⟩
+
+/-- Exact local simulation of every instruction of an arbitrary decision machine. -/
+private theorem prefix_sim_aux (M : Turing.FinTM2)
+    (q : Turing.TM2.Stmt M.Γ M.Λ M.σ)
+    (b : Option Bool) (inp tmp : List Bool)
+    (v : M.σ) (T : (k : M.K) → List (M.Γ k)) :
+    Turing.TM2.stepAux (prefixSimStmt M q) (b,v) (prefixSimStacks M inp tmp T) =
+      prefixSimCfg M b inp tmp (Turing.TM2.stepAux q v T) := by
+  induction q generalizing v T with
+  | push k f q ih =>
+    simp only [prefixSimStmt, Turing.TM2.stepAux, prefix_sim_update_old]
+    exact ih _ _
+  | peek k f q ih =>
+    exact ih _ _
+  | pop k f q ih =>
+    simp only [prefixSimStmt, Turing.TM2.stepAux, prefix_sim_update_old]
+    exact ih _ _
+  | load f q ih => exact ih _ _
+  | branch f q r ihq ihr =>
+    cases h : f v <;>
+      simp [prefixSimStmt, Turing.TM2.stepAux, h, ihq, ihr]
+  | goto f => rfl
+  | halt => rfl
+
+private noncomputable abbrev prefixVerifierMachine (M : Turing.FinTM2)
+    (e : M.Γ M.k₀ ≃ Bool) : Turing.FinTM2 := by
+  letI : Fintype M.K := M.kFin
+  letI : Fintype M.Λ := M.ΛFin
+  letI : Fintype M.σ := M.σFin
+  exact {
+    K := Sum Bool M.K
+    k₀ := .inl false
+    k₁ := .inr M.k₁
+    Γ := prefixSimGamma M
+    Λ := Sum (Fin 3) M.Λ
+    main := .inl 0
+    σ := Option Bool × M.σ
+    initialState := (none, M.initialState)
+    m := fun l => match l with
+      | .inr q => prefixSimStmt M (M.m q)
+      | .inl p =>
+        if p = 0 then
+          .pop (.inl false) (fun v b => (b, v.2))
+            (.branch (fun v => v.1 == some true)
+              (.pop (.inl false) (fun v b => (b, v.2))
+                (.push (.inl true) (fun v => v.1.getD false)
+                  (.load (fun v => (none,v.2)) (.goto (fun _ => .inl 0)))))
+              (.load (fun v => (none,v.2)) (.goto (fun _ => .inl 1))))
+        else if p = 1 then
+          .pop (.inl false) (fun v b => (b,v.2))
+            (.branch (fun v => v.1.isSome)
+              (.load (fun v => (none,v.2)) (.goto (fun _ => .inl 1)))
+              (.load (fun v => (none,v.2)) (.goto (fun _ => .inl 2))))
+        else
+          .pop (.inl true) (fun v b => (b,v.2))
+            (.branch (fun v => v.1.isSome)
+              (.push (.inr M.k₀) (fun v => e.symm (v.1.getD false))
+                (.load (fun v => (none,v.2)) (.goto (fun _ => .inl 2))))
+              (.load (fun _ => (none,M.initialState)) (.goto (fun _ => .inr M.main)))) }
+
+private theorem prefix_sim_step (M : Turing.FinTM2) (e : M.Γ M.k₀ ≃ Bool)
+    (c : M.Cfg) :
+    (prefixVerifierMachine M e).step (prefixSimCfg M none [] [] c) =
+      (M.step c).map (prefixSimCfg M none [] []) := by
+  rcases c with ⟨l,v,T⟩
+  cases l with
+  | none => rfl
+  | some l =>
+    change some (Turing.TM2.stepAux (prefixSimStmt M (M.m l)) (none,v)
+        (prefixSimStacks M [] [] T)) =
+      some (prefixSimCfg M none [] [] (Turing.TM2.stepAux (M.m l) v T))
+    exact congrArg some (prefix_sim_aux M (M.m l) none [] [] v T)
+
+private theorem prefix_sim_bind (M : Turing.FinTM2) (e : M.Γ M.k₀ ≃ Bool)
+    (c : Option M.Cfg) :
+    (c.map (prefixSimCfg M none [] [])).bind (prefixVerifierMachine M e).step =
+      (c.bind M.step).map (prefixSimCfg M none [] []) := by
+  cases c with
+  | none => rfl
+  | some c => exact prefix_sim_step M e c
+
+/-- Full preservation of the original machine's number of simulated steps. -/
+private theorem prefix_sim_iterate (M : Turing.FinTM2) (e : M.Γ M.k₀ ≃ Bool)
+    (n : Nat) (c : Option M.Cfg) :
+    (fun z : Option (prefixVerifierMachine M e).Cfg =>
+      z.bind (prefixVerifierMachine M e).step)^[n] (c.map (prefixSimCfg M none [] [])) =
+      ((fun z : Option M.Cfg => z.bind M.step)^[n] c).map (prefixSimCfg M none [] []) := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    rw [Function.iterate_succ_apply', Function.iterate_succ_apply', ih]
+    exact prefix_sim_bind M e _
+
+private theorem prefix_input_update (M : Turing.FinTM2)
+    (inp inp' : List (M.Γ M.k₀)) :
+    Function.update (Turing.initList M inp).stk M.k₀ inp' =
+      (Turing.initList M inp').stk := by
+  funext k
+  by_cases h : k = M.k₀
+  · subst k
+    simp [Turing.initList]
+  · simp [Turing.initList, Function.update, h]
+
+private def prefixPrepCfg (M : Turing.FinTM2) (p : Fin 3)
+    (inp tmp : List Bool) (old : List (M.Γ M.k₀)) :
+    Turing.TM2.Cfg (prefixSimGamma M) (Sum (Fin 3) M.Λ) (Option Bool × M.σ) :=
+  ⟨some (.inl p), (none,M.initialState),
+    prefixSimStacks M inp tmp (Turing.initList M old).stk⟩
+
+/-- Prefix processing is a linear-time front end of the actual decision machine. -/
+private theorem prefix_prep_steps (M : Turing.FinTM2) (e : M.Γ M.k₀ ≃ Bool)
+    (xs rest : List Bool) :
+    StateTransition.EvalsToInTime (prefixVerifierMachine M e).step
+      (prefixPrepCfg M 0 (BitstringEncoding.delimit xs ++ rest) [] [])
+      (some (prefixSimCfg M none [] []
+        (Turing.initList M (xs.map e.symm)))) (2*xs.length+rest.length+3) := by
+  let step := (prefixVerifierMachine M e).step
+  have one (a b : (prefixVerifierMachine M e).Cfg) (h : step a = some b) :
+      StateTransition.EvalsToInTime step a (some b) 1 :=
+    ⟨⟨1, h⟩, le_rfl⟩
+  have readStep (b : Bool) (rest tmp : List Bool) :
+      step (prefixPrepCfg M 0 (true::b::rest) tmp []) =
+        some (prefixPrepCfg M 0 rest (b::tmp) []) := by
+    simp [step, Turing.FinTM2.step, prefixVerifierMachine, prefixPrepCfg,
+      Turing.TM2.step, Turing.TM2.stepAux, prefixSimStacks,
+      Function.update, prefix_sim_update_input, prefix_sim_update_temp]
+  have readEnd (rest tmp : List Bool) :
+      step (prefixPrepCfg M 0 (false::rest) tmp []) =
+        some (prefixPrepCfg M 1 rest tmp []) := by
+    simp [step, Turing.FinTM2.step, prefixVerifierMachine, prefixPrepCfg,
+      Turing.TM2.step, Turing.TM2.stepAux,
+      prefix_sim_update_input, prefixSimStacks]
+  have discardStep (b : Bool) (rest tmp : List Bool) :
+      step (prefixPrepCfg M 1 (b::rest) tmp []) =
+        some (prefixPrepCfg M 1 rest tmp []) := by
+    simp [step, Turing.FinTM2.step, prefixVerifierMachine, prefixPrepCfg,
+      Turing.TM2.step, Turing.TM2.stepAux,
+      prefix_sim_update_input, prefixSimStacks]
+  have discardEnd (tmp : List Bool) :
+      step (prefixPrepCfg M 1 [] tmp []) =
+        some (prefixPrepCfg M 2 [] tmp []) := by
+    simp [step, Turing.FinTM2.step, prefixVerifierMachine, prefixPrepCfg,
+      Turing.TM2.step, Turing.TM2.stepAux,
+      prefix_sim_update_input, prefixSimStacks]
+  have restoreStep (b : Bool) (tmp : List Bool) (old : List (M.Γ M.k₀)) :
+      step (prefixPrepCfg M 2 [] (b::tmp) old) =
+        some (prefixPrepCfg M 2 [] tmp (e.symm b::old)) := by
+    simp [step, Turing.FinTM2.step, prefixVerifierMachine, prefixPrepCfg,
+      Turing.TM2.step, Turing.TM2.stepAux,
+      prefix_sim_update_temp, prefix_sim_update_old, prefix_input_update,
+      prefixSimStacks, Turing.initList]
+  have restoreEnd (old : List (M.Γ M.k₀)) :
+      step (prefixPrepCfg M 2 [] [] old) =
+        some (prefixSimCfg M none [] [] (Turing.initList M old)) := by
+    simp [step, Turing.FinTM2.step, prefixVerifierMachine, prefixPrepCfg,
+      Turing.TM2.step, Turing.TM2.stepAux, prefixSimCfg,
+      prefix_sim_update_temp, prefixSimStacks, Turing.initList]
+  have reading (ys rest tmp : List Bool) :
+      StateTransition.EvalsToInTime step
+        (prefixPrepCfg M 0 (BitstringEncoding.delimit ys ++ rest) tmp [])
+        (some (prefixPrepCfg M 1 rest (ys.reverse ++ tmp) [])) (ys.length+1) := by
+    induction ys generalizing tmp with
+    | nil => simpa [BitstringEncoding.delimit] using one _ _ (readEnd rest tmp)
+    | cons b ys ih =>
+      have h := StateTransition.EvalsToInTime.trans _ _ _ _ _ _
+        (one _ _ (readStep b (BitstringEncoding.delimit ys ++ rest) tmp))
+        (ih (b::tmp))
+      simpa [BitstringEncoding.delimit, List.reverse_cons, List.append_assoc,
+        Nat.add_assoc] using h
+  have discarding (rest tmp : List Bool) :
+      StateTransition.EvalsToInTime step
+        (prefixPrepCfg M 1 rest tmp []) (some (prefixPrepCfg M 2 [] tmp []))
+        (rest.length+1) := by
+    induction rest with
+    | nil => exact one _ _ (discardEnd tmp)
+    | cons b rest ih =>
+      have h := StateTransition.EvalsToInTime.trans _ _ _ _ _ _
+        (one _ _ (discardStep b rest tmp)) ih
+      simpa [Nat.add_assoc] using h
+  have restoring (tmp : List Bool) (old : List (M.Γ M.k₀)) :
+      StateTransition.EvalsToInTime step
+        (prefixPrepCfg M 2 [] tmp old)
+        (some (prefixSimCfg M none [] []
+          (Turing.initList M (tmp.reverse.map e.symm ++ old)))) (tmp.length+1) := by
+    induction tmp generalizing old with
+    | nil => simpa using one _ _ (restoreEnd old)
+    | cons b tmp ih =>
+      have h := StateTransition.EvalsToInTime.trans _ _ _ _ _ _
+        (one _ _ (restoreStep b tmp old)) (ih (e.symm b::old))
+      simpa [List.reverse_cons, List.map_append, List.append_assoc, Nat.add_assoc] using h
+  have hr := reading xs rest []
+  have hd := discarding rest xs.reverse
+  have hf := restoring xs.reverse []
+  simp only [List.append_nil, List.reverse_reverse, List.length_reverse] at hr hf
+  have h := StateTransition.EvalsToInTime.trans _ _ _ _ _ _
+    (StateTransition.EvalsToInTime.trans _ _ _ _ _ _ hr hd) hf
+  convert h using 1 <;> omega
+
+private theorem prefix_verifier_init (M : Turing.FinTM2) (e : M.Γ M.k₀ ≃ Bool)
+    (xs : List Bool) :
+    Turing.initList (prefixVerifierMachine M e) xs = prefixPrepCfg M 0 xs [] [] := by
+  unfold Turing.initList prefixPrepCfg
+  congr 1
+  funext k
+  cases k with
+  | inl b => cases b <;> rfl
+  | inr k =>
+    by_cases h : k = M.k₀
+    · subst k
+      simp [prefixSimStacks, prefixVerifierMachine]
+    · simp [prefixSimStacks, prefixVerifierMachine, h]
+
+private theorem prefix_verifier_halt (M : Turing.FinTM2) (e : M.Γ M.k₀ ≃ Bool)
+    (xs : List (M.Γ M.k₁)) :
+    Turing.haltList (prefixVerifierMachine M e) xs =
+      prefixSimCfg M none [] [] (Turing.haltList M xs) := by
+  unfold Turing.haltList prefixSimCfg
+  congr 1
+  funext k
+  cases k with
+  | inl b => cases b <;> rfl
+  | inr k =>
+    by_cases h : k = M.k₁
+    · subst k
+      simp [prefixSimStacks, prefixVerifierMachine]
+    · simp [prefixSimStacks, prefixVerifierMachine, h]
+
+private theorem prefix_poly_mono (p : Polynomial Nat) {a b : Nat} (h : a ≤ b) :
+    p.eval a ≤ p.eval b := by
+  induction p using Polynomial.induction_on' with
+  | add p q hp hq =>
+    simpa only [Polynomial.eval_add] using Nat.add_le_add hp hq
+  | monomial n c =>
+    simp only [Polynomial.eval_monomial]
+    gcongr
+
+/-- Concrete preprocessing followed by the supplied decision machine.
+The time bound includes both preprocessing and the original machine. -/
+set_option maxHeartbeats 1500000 in
+noncomputable def prefixVerifierCertificate (L : DecisionProblem)
+    (d : Turing.TM2ComputableInPolyTime
+      (BitstringEncoding.bitEncode : List Bool → List Bool)
+      (BitstringEncoding.bitEncode : Bool → List Bool) L) :
+    Turing.TM2ComputableInPolyTime
+      (BitstringEncoding.bitEncode : List Bool × List Bool → List Bool)
+      (BitstringEncoding.bitEncode : Bool → List Bool) (fun z => L z.1) := by
+  let M := d.tm
+  let e := d.inputAlphabet
+  let step := (prefixVerifierMachine M e).step
+  refine {
+    tm := prefixVerifierMachine M e
+    inputAlphabet := Equiv.refl Bool
+    outputAlphabet := d.outputAlphabet
+    time := Polynomial.X + 2 + d.time
+    outputsFun := ?_ }
+  intro z
+  let xs := BitstringEncoding.bitEncode z.1
+  let rest := BitstringEncoding.bitEncode z.2
+  let input := BitstringEncoding.delimit xs ++ rest
+  let out := (BitstringEncoding.bitEncode (L z.1)).map d.outputAlphabet.symm
+  change StateTransition.EvalsToInTime step
+    (Turing.initList (prefixVerifierMachine M e) (input.map id))
+    (some (Turing.haltList (prefixVerifierMachine M e) out))
+    ((Polynomial.X + 2 + d.time).eval input.length)
+  rw [List.map_id, prefix_verifier_init, prefix_verifier_halt]
+  have hp := prefix_prep_steps M e xs rest
+  have hd : StateTransition.EvalsToInTime M.step
+      (Turing.initList M (xs.map e.symm))
+      (some (Turing.haltList M out)) (d.time.eval xs.length) := d.outputsFun z.1
+  have hs : StateTransition.EvalsToInTime step
+      (prefixSimCfg M none [] [] (Turing.initList M (xs.map e.symm)))
+      (some (prefixSimCfg M none [] [] (Turing.haltList M out)))
+      (d.time.eval xs.length) := by
+    refine ⟨⟨hd.steps, ?_⟩, hd.steps_le_m⟩
+    have hi := prefix_sim_iterate M e hd.steps
+      (some (Turing.initList M (xs.map e.symm)))
+    have he : (fun z : Option M.Cfg => z.bind M.step)^[hd.steps]
+        (some (Turing.initList M (xs.map e.symm))) = some (Turing.haltList M out) :=
+      hd.evals_in_steps
+    rw [he] at hi
+    exact hi
+  have h := StateTransition.EvalsToInTime.trans _ _ _ _ _ _ hp hs
+  have hlen : input.length = 2*xs.length+rest.length+1 := by
+    simp [input, BitstringEncoding.length_delimit] <;> omega
+  have ht := prefix_poly_mono d.time (show xs.length ≤ input.length by omega)
+  refine ⟨h.toEvalsTo, ?_⟩
+  have hb := h.steps_le_m
+  simp only [Polynomial.eval_add, Polynomial.eval_X, Polynomial.eval_natCast]
+  omega
+
+/-- The known inclusion, without postulating polynomial-time machine composition. -/
+theorem p_subset_np_explicit : P ⊆ NP := by
+  intro L hL
+  change IsPolyTime L at hL
+  rcases hL with ⟨d⟩
+  refine ⟨0, (fun z : List Bool × List Bool => L z.1), ⟨prefixVerifierCertificate L d⟩, ?_⟩
+  intro x
+  constructor
+  · intro hx
+    exact ⟨[], by simp, hx⟩
+  · rintro ⟨w, hw, hx⟩
+    exact hx
+
+/-- After the explicit inclusion, only the universal decision obligation remains. -/
+theorem final_collapse_iff : P = NP ↔ UniversalPolyDecision := by
+  rw [universal_iff]
+  constructor
+  · intro h
+    rw [h]
+  · intro h
+    exact le_antisymm p_subset_np_explicit h
+
+#print axioms prefix_sim_aux
+#print axioms prefix_sim_iterate
+#print axioms prefix_prep_steps
+#print axioms prefixVerifierCertificate
+#print axioms p_subset_np_explicit
+#print axioms final_collapse_iff
+
 /-! Goal-directed backward reasoning, not proof by contradiction.
 This is a diagnostic of the actual final goal. It does not add a theorem or
 an axiom of P = NP. The previously unsuccessful refutation is superseded. -/
