@@ -649,20 +649,247 @@ theorem exact_decider_transport (p : Polynomial Nat)
 /-! Bounded automated proof search for the actual open computational obligation.
 This diagnostic is deliberately NOT a theorem of UniversalPolyDecision.
 A successful candidate requires a separate declaration and axiom audit. -/
-set_option maxHeartbeats 800000 in
+set_option maxHeartbeats 300000 in
 example : True := by
   first
   | have candidate : UniversalPolyDecision := by
       unfold UniversalPolyDecision
       intro p R hR
-      first
-      | (solve_by_elim; done)
-      | (exact?; done)
-      | (aesop (config := { maxRuleApplications := 32 }); done)
-      | (grind; done)
-    trace "UNIVERSAL_PROBE: candidate found; separate kernel and axiom audit required"
+      solve_by_elim
+    trace "UNIVERSAL_PROBE_1: candidate requires independent audit"
     exact True.intro
-  | trace "UNIVERSAL_PROBE: bounded tactic search did not prove the open obligation"
+  | trace "UNIVERSAL_PROBE_1: no proof found"
     exact True.intro
+
+set_option maxHeartbeats 300000 in
+example : True := by
+  first
+  | have candidate : UniversalPolyDecision := by
+      unfold UniversalPolyDecision
+      intro p R hR
+      exact?
+    trace "UNIVERSAL_PROBE_2: candidate requires independent audit"
+    exact True.intro
+  | trace "UNIVERSAL_PROBE_2: no proof found"
+    exact True.intro
+
+set_option maxHeartbeats 300000 in
+example : True := by
+  first
+  | have candidate : UniversalPolyDecision := by
+      unfold UniversalPolyDecision
+      intro p R hR
+      aesop (config := { maxRuleApplications := 32 })
+    trace "UNIVERSAL_PROBE_3: candidate requires independent audit"
+    exact True.intro
+  | trace "UNIVERSAL_PROBE_3: no proof found"
+    exact True.intro
+
+set_option maxHeartbeats 300000 in
+example : True := by
+  first
+  | have candidate : UniversalPolyDecision := by
+      unfold UniversalPolyDecision
+      intro p R hR
+      grind
+    trace "UNIVERSAL_PROBE_4: candidate requires independent audit"
+    exact True.intro
+  | trace "UNIVERSAL_PROBE_4: no proof found"
+    exact True.intro
+
+/-! Executable elimination on arbitrary finite CNFs over natural-number variables.
+The algorithm has no structural promise on the input. Correctness is distinct
+from the cost of materializing the residual clauses. -/
+
+def dropPivot (v : Nat) (c : RClause Nat) : RClause Nat :=
+  c.filter (fun l => decide (l.1 ≠ v))
+
+def restrictCNF (v : Nat) (b : Bool) (F : List (RClause Nat)) :
+    List (RClause Nat) :=
+  (F.filter (fun c => decide ((v,b) ∉ c))).map (dropPivot v)
+
+theorem clause_update_iff (a : Nat → Bool) (v : Nat) (b : Bool)
+    (c : RClause Nat) :
+    clauseHolds (Function.update a v b) c ↔
+      (v,b) ∈ c ∨ clauseHolds a (dropPivot v c) := by
+  constructor
+  · rintro ⟨⟨u,s⟩, hu, hs⟩
+    by_cases h : u = v
+    · subst u
+      have hbs : b = s := by simpa using hs
+      subst s
+      exact Or.inl hu
+    · right
+      exact ⟨(u,s), by simp [dropPivot, hu, h],
+        by simpa [Function.update_of_ne h] using hs⟩
+  · rintro (h | ⟨⟨u,s⟩, hu, hs⟩)
+    · exact ⟨(v,b), h, by simp⟩
+    · have hu' : (u,s) ∈ c ∧ u ≠ v := by
+        simpa [dropPivot] using hu
+      exact ⟨(u,s), hu'.1, by simpa [Function.update_of_ne hu'.2] using hs⟩
+
+theorem restrict_cnf_correct (a : Nat → Bool) (v : Nat) (b : Bool)
+    (F : List (RClause Nat)) :
+    cnfHolds a (restrictCNF v b F) ↔ cnfHolds (Function.update a v b) F := by
+  constructor
+  · intro h c hc
+    apply (clause_update_iff a v b c).mpr
+    by_cases hm : (v,b) ∈ c
+    · exact Or.inl hm
+    · right
+      apply h
+      apply List.mem_map.mpr
+      exact ⟨c, by simp [hc, hm], rfl⟩
+  · intro h c hc
+    obtain ⟨d, hd, rfl⟩ := List.mem_map.mp hc
+    have hd' : d ∈ F ∧ (v,b) ∉ d := by simpa using hd
+    exact ((clause_update_iff a v b d).mp (h d hd'.1)).resolve_left hd'.2
+
+def eliminateCNF (v : Nat) (F : List (RClause Nat)) : List (RClause Nat) :=
+  resolveBlocks [] (restrictCNF v false F) (restrictCNF v true F)
+
+theorem eliminate_cnf_pointwise (a : Nat → Bool) (v : Nat)
+    (F : List (RClause Nat)) :
+    cnfHolds a (eliminateCNF v F) ↔
+      ∃ b : Bool, cnfHolds (Function.update a v b) F := by
+  unfold eliminateCNF
+  rw [resolve_blocks_correct]
+  constructor
+  · rintro ⟨b, _, hp, hn⟩
+    cases b with
+    | false =>
+      refine ⟨false, (restrict_cnf_correct a v false F).mp ?_⟩
+      intro c hc
+      simpa using hp c hc
+    | true =>
+      refine ⟨true, (restrict_cnf_correct a v true F).mp ?_⟩
+      intro c hc
+      simpa using hn c hc
+  · rintro ⟨b,h⟩
+    cases b with
+    | false =>
+      exact ⟨false, by simp [cnfHolds],
+        fun c hc => Or.inr ((restrict_cnf_correct a v false F).mpr h c hc),
+        fun _ _ => Or.inl rfl⟩
+    | true =>
+      exact ⟨true, by simp [cnfHolds], fun _ _ => Or.inl rfl,
+        fun c hc => Or.inr ((restrict_cnf_correct a v true F).mpr h c hc)⟩
+
+theorem eliminate_cnf_sat (v : Nat) (F : List (RClause Nat)) :
+    (∃ a : Nat → Bool, cnfHolds a (eliminateCNF v F)) ↔
+      ∃ a : Nat → Bool, cnfHolds a F := by
+  constructor
+  · rintro ⟨a,ha⟩
+    obtain ⟨b,hb⟩ := (eliminate_cnf_pointwise a v F).mp ha
+    exact ⟨Function.update a v b,hb⟩
+  · rintro ⟨a,ha⟩
+    refine ⟨a,(eliminate_cnf_pointwise a v F).mpr ⟨a v,?_⟩⟩
+    simpa using ha
+
+def boundedCNF (n : Nat) (F : List (RClause Nat)) : Prop :=
+  ∀ c ∈ F, ∀ l ∈ c, l.1 < n
+
+theorem restrict_cnf_bound (n : Nat) (b : Bool) (F : List (RClause Nat))
+    (h : boundedCNF (n+1) F) :
+    boundedCNF n (restrictCNF n b F) := by
+  intro c hc l hl
+  obtain ⟨d,hd,rfl⟩ := List.mem_map.mp hc
+  have hd' : d ∈ F := (List.mem_filter.mp hd).1
+  have hl' : l ∈ d ∧ l.1 ≠ n := by simpa [dropPivot] using hl
+  have hb := h d hd' l hl'.1
+  omega
+
+theorem eliminate_cnf_bound (n : Nat) (F : List (RClause Nat))
+    (h : boundedCNF (n+1) F) : boundedCNF n (eliminateCNF n F) := by
+  intro c hc l hl
+  have hc' : c ∈ (restrictCNF n false F).flatMap
+      (fun p => (restrictCNF n true F).map (fun q => p ++ q)) := by
+    simpa [eliminateCNF, resolveBlocks] using hc
+  obtain ⟨p,hp,hm⟩ := List.mem_flatMap.mp hc'
+  obtain ⟨q,hq,rfl⟩ := List.mem_map.mp hm
+  rcases List.mem_append.mp hl with hpl | hql
+  · exact restrict_cnf_bound n false F h p hp l hpl
+  · exact restrict_cnf_bound n true F h q hq l hql
+
+def solveCNF : Nat → List (RClause Nat) → Bool
+  | 0, F => F.isEmpty
+  | n+1, F => solveCNF n (eliminateCNF n F)
+
+theorem solve_cnf_correct (n : Nat) (F : List (RClause Nat))
+    (h : boundedCNF n F) :
+    solveCNF n F = true ↔ ∃ a : Nat → Bool, cnfHolds a F := by
+  induction n generalizing F with
+  | zero =>
+    cases F with
+    | nil => simp [solveCNF, cnfHolds]
+    | cons c F =>
+      constructor
+      · simp [solveCNF]
+      · rintro ⟨a,ha⟩
+        obtain ⟨l,hl,_⟩ := ha c (by simp)
+        have hh := h c (by simp) l hl
+        omega
+  | succ n ih =>
+    rw [solveCNF, ih _ (eliminate_cnf_bound n F h), eliminate_cnf_sat]
+
+def clauseBound : RClause Nat → Nat
+  | [] => 0
+  | l::ls => max (l.1+1) (clauseBound ls)
+
+def formulaBound : List (RClause Nat) → Nat
+  | [] => 0
+  | c::cs => max (clauseBound c) (formulaBound cs)
+
+theorem clause_bound_correct (c : RClause Nat) (l : Nat × Bool)
+    (h : l ∈ c) : l.1 < clauseBound c := by
+  induction c with
+  | nil => simp at h
+  | cons x xs ih =>
+    rcases List.mem_cons.mp h with he | ht
+    · subst l
+      exact Nat.lt_of_lt_of_le (Nat.lt_succ_self _) (Nat.le_max_left _ _)
+    · exact Nat.lt_of_lt_of_le (ih ht) (Nat.le_max_right _ _)
+
+theorem formula_bound_correct (F : List (RClause Nat)) :
+    boundedCNF (formulaBound F) F := by
+  induction F with
+  | nil => simp [boundedCNF]
+  | cons c cs ih =>
+    intro d hd l hl
+    rcases List.mem_cons.mp hd with he | ht
+    · subst d
+      exact Nat.lt_of_lt_of_le (clause_bound_correct c l hl) (Nat.le_max_left _ _)
+    · exact Nat.lt_of_lt_of_le (ih d ht l hl) (Nat.le_max_right _ _)
+
+def generalSAT (F : List (RClause Nat)) : Bool :=
+  solveCNF (formulaBound F) F
+
+/-- No size, width, satisfiability, symmetry, or polynomial-time assumption. -/
+theorem general_sat_correct (F : List (RClause Nat)) :
+    generalSAT F = true ↔ ∃ a : Nat → Bool, cnfHolds a F :=
+  solve_cnf_correct _ _ (formula_bound_correct F)
+
+theorem general_unsat_correct (F : List (RClause Nat)) :
+    generalSAT F = false ↔ ¬ ∃ a : Nat → Bool, cnfHolds a F := by
+  have h := general_sat_correct F
+  cases he : generalSAT F <;> simp_all
+
+theorem eliminate_cnf_size (v : Nat) (F : List (RClause Nat)) :
+    (eliminateCNF v F).length =
+      (restrictCNF v false F).length * (restrictCNF v true F).length := by
+  simp [eliminateCNF, resolve_blocks_size]
+
+#print axioms clause_update_iff
+#print axioms restrict_cnf_correct
+#print axioms eliminate_cnf_pointwise
+#print axioms eliminate_cnf_sat
+#print axioms restrict_cnf_bound
+#print axioms eliminate_cnf_bound
+#print axioms solve_cnf_correct
+#print axioms clause_bound_correct
+#print axioms formula_bound_correct
+#print axioms general_sat_correct
+#print axioms general_unsat_correct
+#print axioms eliminate_cnf_size
 
 end StructuralPNP
