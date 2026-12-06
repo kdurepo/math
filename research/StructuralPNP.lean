@@ -1924,7 +1924,8 @@ theorem paper_reuse_hard_visits (n : Nat) :
   | succ n ih =>
     rw [hardOrder, paperReuseVisits, if_neg (branch_hard_nonempty (n+1)).2]
     simp only [(branch_hard_nonempty (n+1)).1, Bool.false_eq_true,
-      if_false, branch_hard_step, if_pos (Eq.refl (branchHard n)), ih]
+      if_false, branch_hard_step, ih]
+    simp only [if_true]
     omega
 
 /-- The original obstruction family is handled exactly by the old
@@ -2039,6 +2040,72 @@ theorem paper_general_final (F : List (RClause Nat)) :
 #print axioms paper_reuse_visits_le_branch
 #print axioms paper_reuse_hard_charge
 #print axioms paper_general_final
+
+/-! Connect the prior paper's bounded representation theorem to the
+original witness-count specification and to the general CNF decision.
+The representation hypothesis is pointwise, not merely agreement of answers.
+The cell count is separate from the cost of constructing the representation. -/
+
+theorem prior_table_exact_transport {k : Nat}
+    (step : Fin k → Bool → Fin k) (out : Fin k → Bool)
+    (s : Fin k) (n : Nat) (R : List Bool → Bool)
+    (h : ∀ w, w.length ≤ n → accepts step out s w = R w) :
+    (table step out n)[s.val] = count n R ∧
+    (0 < (table step out n)[s.val] ↔
+      ∃ w : List Bool, w.length ≤ n ∧ R w = true) ∧
+    cells k n = k * (n+1) := by
+  have hc : (table step out n)[s.val] = count n R :=
+    (table_correct step out n s).trans
+      (bounded_count_congr n (accepts step out s) R h)
+  refine ⟨hc, ?_, cells_exact k n⟩
+  rw [hc, count_pos]
+
+theorem prior_table_polynomial_cells (k n C d : Nat)
+    (h : k ≤ C * (n+1)^d) :
+    cells k n ≤ C * (n+1)^(d+1) := by
+  rw [cells_exact, pow_succ, ← Nat.mul_assoc]
+  exact Nat.mul_le_mul_right (n+1) h
+
+/-- Uniform bridge from the actual representation-based decider.
+No polynomial-time fact is inferred from the cell count alone. -/
+theorem prior_table_decider_transport (p : Polynomial Nat)
+    (R : (List Bool × List Bool) → Bool)
+    (k : List Bool → Nat)
+    (step : (x : List Bool) → Fin (k x) → Bool → Fin (k x))
+    (out : (x : List Bool) → Fin (k x) → Bool)
+    (s : (x : List Bool) → Fin (k x))
+    (hrep : ∀ x w, w.length ≤ p.eval x.length →
+      accepts (step x) (out x) (s x) w = R (x,w))
+    (htime : IsPolyTime (fun x : List Bool =>
+      decide (0 < (table (step x) (out x) (p.eval x.length))[(s x).val]))) :
+    IsPolyTime (fun x : List Bool =>
+      decide (0 < count (p.eval x.length) (fun w => R (x,w)))) := by
+  apply exact_decider_transport p R _ htime
+  intro x
+  rw [decide_eq_true_eq]
+  exact (prior_table_exact_transport (step x) (out x) (s x)
+    (p.eval x.length) (fun w => R (x,w)) (hrep x)).2.1
+
+/-- Reuse all verified CNF paths and their explicit accounting bounds. -/
+theorem prior_cnf_all_paths (F : List (RClause Nat)) :
+    (paperReuseGeneralSAT F = true ↔ ∃ a : Nat → Bool, cnfHolds a F) ∧
+    (paperReuseGeneralSAT F = false ↔ ¬ ∃ a : Nat → Bool, cnfHolds a F) ∧
+    paperReuseGeneralSAT F = generalSAT F ∧
+    branchStackMass (dpVariables F) F ≤ (cnfMass F+1)*cnfMass F ∧
+    paperReuseCharge (dpVariables F) F ≤
+      paperReuseVisits (dpVariables F) F * massCost (cnfMass F) ∧
+    dpTotalWork F ≤ massCost (cnfMass F) + 1 +
+      cnfMass F * massCost (dpPeak (dpVariables F) F) := by
+  have hp := paper_general_final F
+  have hd := general_sat_final F
+  have hb := branch_general_final F
+  exact ⟨hp.1, hp.2.1, hp.2.2.1.trans hd.2.2.1,
+    hb.2.2.1, paper_reuse_charge_bound _ _, hd.2.2.2⟩
+
+#print axioms prior_table_exact_transport
+#print axioms prior_table_polynomial_cells
+#print axioms prior_table_decider_transport
+#print axioms prior_cnf_all_paths
 
 /-! Concrete preprocessing machine for the known inclusion P ⊆ NP.
 It removes the first component's outer delimiter and discards the second
