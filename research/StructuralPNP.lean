@@ -344,4 +344,75 @@ theorem eliminate_weighted {A B : Type} [Fintype A] [Fintype B]
 #print axioms separator_weighted
 #print axioms eliminate_weighted
 
+/-- Replacing a verifier by an equivalent residual on the bounded domain
+    preserves its exact count, without a runtime hypothesis. -/
+theorem bounded_count_congr (n : Nat) (R S : List Bool → Bool)
+    (h : ∀ w, w.length ≤ n → R w = S w) :
+    count n R = count n S := by
+  induction n generalizing R S with
+  | zero =>
+    have h0 := h [] (by simp)
+    simp only [count, h0]
+  | succ n ih =>
+    have h0 := h [] (by simp)
+    have hf : count n (fun w => R (false :: w)) =
+        count n (fun w => S (false :: w)) := by
+      apply ih
+      intro w hw
+      apply h
+      simp only [List.length_cons]
+      omega
+    have ht : count n (fun w => R (true :: w)) =
+        count n (fun w => S (true :: w)) := by
+      apply ih
+      intro w hw
+      apply h
+      simp only [List.length_cons]
+      omega
+    simp only [count, h0, hf, ht]
+
+/-- The exact bounded witness count is at most the number of visited tree nodes. -/
+theorem count_le_tree (n : Nat) (R : List Bool → Bool) :
+    count n R ≤ treeNodes n := by
+  induction n generalizing R with
+  | zero => cases h : R [] <;> simp [count, treeNodes, h]
+  | succ n ih =>
+    have hf := ih (fun w => R (false :: w))
+    have ht := ih (fun w => R (true :: w))
+    have h0 : (if R [] then 1 else 0 : Nat) ≤ 1 := by
+      cases h : R [] <;> simp [h]
+    simp only [count, treeNodes]
+    omega
+
+/-- If an all-zero transcript is sufficient to certify that an arbitrary
+    black-box predicate has no satisfying input, every input must be queried.
+    This does not apply to algorithms that inspect the formula structure. -/
+theorem zero_certificate_full {A : Type} [Fintype A] [DecidableEq A]
+    (Q : Finset A)
+    (h : ∀ f : A → Bool, (∀ a ∈ Q, f a = false) → ¬ ∃ a, f a = true) :
+    Q = Finset.univ := by
+  apply Finset.eq_univ_of_forall
+  intro a
+  by_contra ha
+  let f : A → Bool := fun b => decide (b = a)
+  have hz : ∀ b ∈ Q, f b = false := by
+    intro b hb
+    have hba : b ≠ a := by
+      intro he
+      exact ha (he ▸ hb)
+    simp [f, hba]
+  exact h f hz ⟨a, by simp [f]⟩
+
+theorem oracle_zero_query_lower (m : Nat) (Q : Finset (Fin m → Bool))
+    (h : ∀ f : (Fin m → Bool) → Bool,
+      (∀ a ∈ Q, f a = false) → ¬ ∃ a, f a = true) :
+    Q.card = 2 ^ m := by
+  rw [zero_certificate_full Q h]
+  simp
+
+#print axioms bounded_count_congr
+#print axioms count_le_tree
+#print axioms zero_certificate_full
+#print axioms oracle_zero_query_lower
+
 end StructuralPNP
