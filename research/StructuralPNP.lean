@@ -1027,4 +1027,232 @@ theorem final_residual_size_upper (n : Nat) (F : List (RClause Nat)) :
 #print axioms binary_index_work_lower
 #print axioms final_residual_size_upper
 
+/-! ## Analysis of the maximum elimination cost C_max.
+
+The peak is controlled by the maximum materialized formula mass. A dense
+input family also shows why no polynomial peak bound holds for this raw
+list algorithm: it repeatedly materializes redundant resolvents. -/
+
+theorem cnf_length_le_mass (F : List (RClause Nat)) :
+    F.length ≤ cnfMass F := by
+  induction F with
+  | nil => simp [cnfMass]
+  | cons c F ih =>
+    simp only [cnfMass, List.map_cons, List.sum_cons, List.length_cons] at *
+    omega
+
+theorem drop_pivot_length_le (v : Nat) (c : RClause Nat) :
+    (dropPivot v c).length ≤ c.length := by
+  unfold dropPivot
+  exact List.length_filter_le _ _
+
+theorem restrict_mass_le (v : Nat) (b : Bool) (F : List (RClause Nat)) :
+    cnfMass (restrictCNF v b F) ≤ cnfMass F := by
+  induction F with
+  | nil => simp [restrictCNF, cnfMass]
+  | cons c F ih =>
+    have hd := drop_pivot_length_le v c
+    by_cases h : (v,b) ∈ c
+    · have he : restrictCNF v b (c::F) = restrictCNF v b F := by
+        simp [restrictCNF, h]
+      rw [he]
+      change cnfMass (restrictCNF v b F) ≤ c.length + 1 + cnfMass F
+      omega
+    · have he : restrictCNF v b (c::F) = dropPivot v c :: restrictCNF v b F := by
+        simp [restrictCNF, h]
+      rw [he]
+      change (dropPivot v c).length + 1 + cnfMass (restrictCNF v b F) ≤
+        c.length + 1 + cnfMass F
+      omega
+
+def massCost (s : Nat) : Nat :=
+  1 + 4*s + (s+1)*(s+1) + s*s
+
+theorem mass_cost_mono {a b : Nat} (h : a ≤ b) : massCost a ≤ massCost b := by
+  have h1 := Nat.mul_le_mul_left 4 h
+  have h2 := Nat.mul_le_mul (Nat.succ_le_succ h) (Nat.succ_le_succ h)
+  have h3 := Nat.mul_le_mul h h
+  unfold massCost
+  omega
+
+theorem elimination_work_le_mass (v : Nat) (F : List (RClause Nat)) :
+    eliminationWork v F ≤ massCost (cnfMass F) := by
+  let P := restrictCNF v false F
+  let N := restrictCNF v true F
+  let S := cnfMass F
+  have hp : P.length ≤ S := (restrict_length_le v false F).trans (cnf_length_le_mass F)
+  have hn : N.length ≤ S := (restrict_length_le v true F).trans (cnf_length_le_mass F)
+  have hm : cnfMass P ≤ S := restrict_mass_le v false F
+  have h1 : (P.length+1)*(N.length+1) ≤ (S+1)*(S+1) :=
+    Nat.mul_le_mul (Nat.succ_le_succ hp) (Nat.succ_le_succ hn)
+  have h2 : N.length * cnfMass P ≤ S*S := Nat.mul_le_mul hn hm
+  change 1 + 4*S + (P.length+1)*(N.length+1) + N.length*cnfMass P ≤ massCost S
+  unfold massCost
+  omega
+
+def peakMass : Nat → List (RClause Nat) → Nat
+  | 0, F => cnfMass F
+  | n+1, F => max (cnfMass F) (peakMass n (eliminateCNF n F))
+
+theorem peak_work_le_mass (n : Nat) (F : List (RClause Nat)) :
+    peakEliminationWork n F ≤ massCost (peakMass n F) := by
+  induction n generalizing F with
+  | zero => simp [peakEliminationWork]
+  | succ n ih =>
+    let G := eliminateCNF n F
+    change max (eliminationWork n F) (peakEliminationWork n G) ≤
+      massCost (max (cnfMass F) (peakMass n G))
+    exact max_le
+      ((elimination_work_le_mass n F).trans
+        (mass_cost_mono (Nat.le_max_left _ _)))
+      ((ih G).trans (mass_cost_mono (Nat.le_max_right _ _)))
+
+theorem total_work_le_peak_mass (F : List (RClause Nat)) :
+    totalSATWork F ≤ 2 + cnfMass F +
+      formulaBound F * massCost (peakMass (formulaBound F) F) := by
+  exact (total_work_le_peak F).trans
+    (Nat.add_le_add_left
+      (Nat.mul_le_mul_left _ (peak_work_le_mass _ F)) _)
+
+/-- Raw list elimination squares the number of empty clauses.
+No simplification of these already contradictory clauses is performed. -/
+def allEmpty (F : List (RClause Nat)) : Prop := ∀ c ∈ F, c = []
+
+theorem restrict_all_empty (v : Nat) (b : Bool) (F : List (RClause Nat))
+    (h : allEmpty F) : restrictCNF v b F = F := by
+  induction F with
+  | nil => rfl
+  | cons c F ih =>
+    have hc : c = [] := h c (by simp)
+    have ht : allEmpty F := by
+      intro d hd
+      exact h d (by simp [hd])
+    subst c
+    simpa [restrictCNF, dropPivot] using
+      congrArg (List.cons ([] : RClause Nat)) (ih ht)
+
+theorem eliminate_empty_length (v : Nat) (F : List (RClause Nat))
+    (h : allEmpty F) : (eliminateCNF v F).length = F.length * F.length := by
+  rw [eliminate_cnf_size, restrict_all_empty v false F h, restrict_all_empty v true F h]
+
+theorem eliminate_all_empty (v : Nat) (F : List (RClause Nat))
+    (h : allEmpty F) : allEmpty (eliminateCNF v F) := by
+  intro c hc
+  have hc' : c ∈ F.flatMap (fun p => F.map (fun q => p ++ q)) := by
+    simpa [eliminateCNF, resolveBlocks, restrict_all_empty v false F h,
+      restrict_all_empty v true F h] using hc
+  obtain ⟨p,hp,hm⟩ := List.mem_flatMap.mp hc'
+  obtain ⟨q,hq,rfl⟩ := List.mem_map.mp hm
+  rw [h p hp, h q hq]
+  rfl
+
+theorem empty_residual_exact (n : Nat) (F : List (RClause Nat))
+    (h : allEmpty F) : (finalResidual n F).length = F.length ^ (2^n) := by
+  induction n generalizing F with
+  | zero => simp [finalResidual]
+  | succ n ih =>
+    calc
+      (finalResidual (n+1) F).length =
+          (finalResidual n (eliminateCNF n F)).length := rfl
+      _ = (eliminateCNF n F).length ^ (2^n) := ih _ (eliminate_all_empty n F h)
+      _ = (F.length ^ 2) ^ (2^n) := by rw [eliminate_empty_length n F h, pow_two]
+      _ = F.length ^ (2^(n+1)) := by
+        rw [← pow_mul, pow_succ]
+        congr 1
+        omega
+
+theorem residual_le_peak (n : Nat) (F : List (RClause Nat)) :
+    (finalResidual (n+1) F).length ≤ peakEliminationWork (n+1) F := by
+  induction n generalizing F with
+  | zero =>
+    change (eliminateCNF 0 F).length ≤
+      max (eliminationWork 0 F) (peakEliminationWork 0 (eliminateCNF 0 F))
+    exact (elimination_work_ge_output 0 F).trans (Nat.le_max_left _ _)
+  | succ n ih =>
+    change (finalResidual (n+1) (eliminateCNF (n+1) F)).length ≤
+      max (eliminationWork (n+1) F) (peakEliminationWork (n+1) (eliminateCNF (n+1) F))
+    exact (ih _).trans (Nat.le_max_right _ _)
+
+/-- All variable indices 0 through n occur, so this is not the sparse-index issue. -/
+def densePeakInput (n : Nat) : List (RClause Nat) :=
+  ([(n,true),(n,false)] ++ (List.range n).map (fun i => (i,true))) :: [[],[]]
+
+theorem dense_peak_initial (n : Nat) (b : Bool) :
+    restrictCNF n b (densePeakInput n) = [[],[]] := by
+  cases b <;> simp [densePeakInput, restrictCNF, dropPivot]
+
+theorem dense_peak_first (n : Nat) :
+    eliminateCNF n (densePeakInput n) = [[],[],[],[]] := by
+  rw [eliminateCNF, dense_peak_initial, dense_peak_initial]
+  rfl
+
+theorem clause_bound_upper (c : RClause Nat) (n : Nat)
+    (h : ∀ l ∈ c, l.1 < n) : clauseBound c ≤ n := by
+  induction c with
+  | nil => simp [clauseBound]
+  | cons l c ih =>
+    have hl := h l (by simp)
+    have ht : ∀ x ∈ c, x.1 < n := by
+      intro x hx
+      exact h x (by simp [hx])
+    change max (l.1+1) (clauseBound c) ≤ n
+    exact max_le (by omega) (ih ht)
+
+theorem dense_peak_bound (n : Nat) : formulaBound (densePeakInput n) = n+1 := by
+  have hlo : n < formulaBound (densePeakInput n) :=
+    formula_bound_correct _ _ (by simp [densePeakInput]) (n,true) (by simp)
+  have hc : clauseBound ([(n,true),(n,false)] ++
+      (List.range n).map (fun i => (i,true))) ≤ n+1 := by
+    apply clause_bound_upper
+    intro l hl
+    rcases List.mem_append.mp hl with hl | hl
+    · simp at hl
+      rcases hl with he | he <;> rw [he] <;> simp
+    · obtain ⟨i,hi,rfl⟩ := List.mem_map.mp hl
+      have h := List.mem_range.mp hi
+      omega
+  have hup : formulaBound (densePeakInput n) ≤ n+1 := by
+    simpa [densePeakInput, formulaBound, clauseBound] using hc
+  omega
+
+theorem dense_peak_mass (n : Nat) : cnfMass (densePeakInput n) = n+5 := by
+  simp [densePeakInput, cnfMass]
+  omega
+
+/-- Explicit double-exponential peak lower bound for a linear-mass family.
+It is a lower bound for THIS implementation, not for SAT in general. -/
+theorem dense_peak_lower (n : Nat) :
+    4 ^ (2^(n+1)) ≤ peakEliminationWork (formulaBound (densePeakInput (n+1)))
+      (densePeakInput (n+1)) := by
+  rw [dense_peak_bound]
+  change 4 ^ (2^(n+1)) ≤ max (eliminationWork (n+1) (densePeakInput (n+1)))
+    (peakEliminationWork (n+1) (eliminateCNF (n+1) (densePeakInput (n+1))))
+  rw [dense_peak_first]
+  have h : allEmpty ([[],[],[],[]] : List (RClause Nat)) := by simp [allEmpty]
+  have he := empty_residual_exact (n+1) _ h
+  have hp := residual_le_peak n ([[],[],[],[]] : List (RClause Nat))
+  have hl : ([[],[],[],[]] : List (RClause Nat)).length = 4 := rfl
+  rw [hl] at he
+  rw [he] at hp
+  exact hp.trans (Nat.le_max_right _ _)
+
+#print axioms cnf_length_le_mass
+#print axioms drop_pivot_length_le
+#print axioms restrict_mass_le
+#print axioms mass_cost_mono
+#print axioms elimination_work_le_mass
+#print axioms peak_work_le_mass
+#print axioms total_work_le_peak_mass
+#print axioms restrict_all_empty
+#print axioms eliminate_empty_length
+#print axioms eliminate_all_empty
+#print axioms empty_residual_exact
+#print axioms residual_le_peak
+#print axioms dense_peak_initial
+#print axioms dense_peak_first
+#print axioms clause_bound_upper
+#print axioms dense_peak_bound
+#print axioms dense_peak_mass
+#print axioms dense_peak_lower
+
 end StructuralPNP
