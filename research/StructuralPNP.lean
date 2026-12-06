@@ -1268,7 +1268,22 @@ example : True := by
     Lean.Elab.Tactic.evalTactic (← `(tactic| trace_state))
     let goals ← Lean.Elab.Tactic.getGoals
     match goals with
-    | [_, gU] =>
+    | [gPN, gU] =>
+      Lean.Elab.Tactic.setGoals [gPN]
+      Lean.Elab.Tactic.evalTactic (← `(tactic| intro L hL))
+      Lean.Elab.Tactic.evalTactic (← `(tactic| change IsPolyTime L at hL))
+      Lean.Elab.Tactic.evalTactic (← `(tactic|
+        change ∃ (p : Polynomial Nat) (R : (List Bool × List Bool) → Bool),
+          IsPolyTime R ∧ ∀ x : List Bool, L x = true ↔
+            ∃ w : List Bool, w.length ≤ p.eval x.length ∧ R (x,w) = true))
+      Lean.Elab.Tactic.evalTactic (← `(tactic|
+        refine ⟨0, (fun z : List Bool × List Bool => L z.1), ?_, ?_⟩))
+      Lean.Elab.Tactic.evalTactic (← `(tactic| swap))
+      Lean.Elab.Tactic.evalTactic (← `(tactic| intro x; constructor))
+      Lean.Elab.Tactic.evalTactic (← `(tactic| intro hx; exact ⟨[], by simp, hx⟩))
+      Lean.Elab.Tactic.evalTactic (← `(tactic| rintro ⟨w, hw, hr⟩; exact hr))
+      Lean.logInfo "BACKWARD_P_SUBSET_NP: zero-length witness correctness closed; projection machine obligation"
+      Lean.Elab.Tactic.evalTactic (← `(tactic| trace_state))
       Lean.Elab.Tactic.setGoals [gU]
       Lean.Elab.Tactic.evalTactic
         (← `(tactic| unfold UniversalPolyDecision; intro p R hR;
@@ -1295,8 +1310,19 @@ example : True := by
           Lean.Elab.Tactic.evalTactic (← `(tactic| unfold IsPolyTime))
           Lean.logInfo "BACKWARD_STEP_4: original Turing-machine polynomial-time target"
           Lean.Elab.Tactic.evalTactic (← `(tactic| trace_state))
-          Lean.Elab.Tactic.evalTactic (← `(tactic| try apply Nonempty.intro))
-          Lean.logInfo "BACKWARD_STEP_5: machine witness construction obligation"
+          Lean.Elab.Tactic.evalTactic
+            (← `(tactic| unfold IsPolyTimeWithEncoding; unfold IsPolyTime IsPolyTimeWithEncoding at hR))
+          Lean.Elab.Tactic.evalTactic (← `(tactic| rcases hR with ⟨verifier⟩))
+          Lean.Elab.Tactic.evalTactic (← `(tactic| apply Nonempty.intro))
+          Lean.logInfo "BACKWARD_STEP_5: machine witness construction with concrete verifier available"
+          Lean.Elab.Tactic.evalTactic (← `(tactic| trace_state))
+          Lean.Elab.Tactic.evalTactic (← `(tactic|
+            refine { toTM2ComputableAux := ?_, time := ?_, outputsFun := ?_ }))
+          Lean.logInfo "BACKWARD_STEP_6: machine, polynomial and certified execution fields"
+          Lean.Elab.Tactic.evalTactic (← `(tactic| trace_state))
+          Lean.Elab.Tactic.evalTactic (← `(tactic|
+            refine { tm := ?_, inputAlphabet := ?_, outputAlphabet := ?_ }))
+          Lean.logInfo "BACKWARD_STEP_7: finite machine and alphabet construction; remaining goals are NOT proofs"
           Lean.Elab.Tactic.evalTactic (← `(tactic| trace_state))
       else
         Lean.logInfo "BACKWARD_SEARCH: more than one projection obligation remains"
