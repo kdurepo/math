@@ -1250,6 +1250,161 @@ theorem dense_peak_lower (n : Nat) :
 #print axioms dense_peak_mass
 #print axioms dense_peak_lower
 
+/-! Concrete preprocessing machine for the known inclusion P ⊆ NP.
+It removes the first component's outer delimiter and discards the second
+component. It does not assume general polynomial-time machine composition. -/
+
+private def prefixMachine : Turing.FinTM2 where
+  K := Bool
+  k₀ := false
+  k₁ := false
+  Γ _ := Bool
+  Λ := Fin 3
+  main := 0
+  σ := Option Bool
+  initialState := none
+  m l :=
+    if l = 0 then
+      .pop false (fun _ b => b) (.branch (fun s => s == some true)
+        (.pop false (fun _ b => b)
+          (.push true (fun s => s.getD false)
+            (.load (fun _ => none) (.goto (fun _ => 0)))))
+        (.load (fun _ => none) (.goto (fun _ => 1))))
+    else if l = 1 then
+      .pop false (fun _ b => b) (.branch Option.isSome
+        (.load (fun _ => none) (.goto (fun _ => 1)))
+        (.load (fun _ => none) (.goto (fun _ => 2))))
+    else
+      .pop true (fun _ b => b) (.branch Option.isSome
+        (.push false (fun s => s.getD false)
+          (.load (fun _ => none) (.goto (fun _ => 2))))
+        (.load (fun _ => none) .halt))
+
+private def prefixCfg (l : Option (Fin 3)) (inp tmp : List Bool) :
+    prefixMachine.Cfg :=
+  ⟨l, none, fun k => if k then tmp else inp⟩
+
+/-- A concrete certificate for the preprocessing map, including the running time.
+The polynomial is the encoded input length plus two. -/
+noncomputable def prefixProjectionCertificate :
+    Turing.TM2ComputableInPolyTime
+      (BitstringEncoding.bitEncode : List Bool × List Bool → List Bool)
+      (BitstringEncoding.bitEncode : List Bool → List Bool) Prod.fst := by
+  let step := prefixMachine.step
+  have one (a b : prefixMachine.Cfg) (h : step a = some b) :
+      StateTransition.EvalsToInTime step a (some b) 1 :=
+    ⟨⟨1, by exact h⟩, le_rfl⟩
+  have readStep (b : Bool) (rest tmp : List Bool) :
+      step (prefixCfg (some 0) (true::b::rest) tmp) =
+        some (prefixCfg (some 0) rest (b::tmp)) := by
+    apply congrArg some
+    congr 1
+    funext k
+    cases k <;> rfl
+  have readEnd (rest tmp : List Bool) :
+      step (prefixCfg (some 0) (false::rest) tmp) =
+        some (prefixCfg (some 1) rest tmp) := by
+    apply congrArg some
+    congr 1
+    funext k
+    cases k <;> rfl
+  have discardStep (b : Bool) (rest tmp : List Bool) :
+      step (prefixCfg (some 1) (b::rest) tmp) =
+        some (prefixCfg (some 1) rest tmp) := by
+    apply congrArg some
+    congr 1
+    funext k
+    cases k <;> rfl
+  have discardEnd (tmp : List Bool) :
+      step (prefixCfg (some 1) [] tmp) =
+        some (prefixCfg (some 2) [] tmp) := by
+    apply congrArg some
+    congr 1
+    funext k
+    cases k <;> rfl
+  have restoreStep (b : Bool) (rest inp : List Bool) :
+      step (prefixCfg (some 2) inp (b::rest)) =
+        some (prefixCfg (some 2) (b::inp) rest) := by
+    apply congrArg some
+    congr 1
+    funext k
+    cases k <;> rfl
+  have restoreEnd (inp : List Bool) :
+      step (prefixCfg (some 2) inp []) =
+        some (prefixCfg none inp []) := by
+    apply congrArg some
+    congr 1
+    funext k
+    cases k <;> rfl
+  have reading (xs rest tmp : List Bool) :
+      StateTransition.EvalsToInTime step
+        (prefixCfg (some 0) (BitstringEncoding.delimit xs ++ rest) tmp)
+        (some (prefixCfg (some 1) rest (xs.reverse ++ tmp))) (xs.length+1) := by
+    induction xs generalizing tmp with
+    | nil =>
+      simpa [BitstringEncoding.delimit] using one _ _ (readEnd rest tmp)
+    | cons b xs ih =>
+      have h := StateTransition.EvalsToInTime.trans _ _ _ _ _ _
+        (one _ _ (readStep b (BitstringEncoding.delimit xs ++ rest) tmp))
+        (ih (b::tmp))
+      simpa [BitstringEncoding.delimit, List.reverse_cons, List.append_assoc,
+        Nat.add_assoc] using h
+  have discarding (rest tmp : List Bool) :
+      StateTransition.EvalsToInTime step
+        (prefixCfg (some 1) rest tmp) (some (prefixCfg (some 2) [] tmp))
+        (rest.length+1) := by
+    induction rest with
+    | nil => exact one _ _ (discardEnd tmp)
+    | cons b rest ih =>
+      have h := StateTransition.EvalsToInTime.trans _ _ _ _ _ _
+        (one _ _ (discardStep b rest tmp)) ih
+      simpa [Nat.add_assoc] using h
+  have restoring (tmp inp : List Bool) :
+      StateTransition.EvalsToInTime step
+        (prefixCfg (some 2) inp tmp) (some (prefixCfg none (tmp.reverse ++ inp) []))
+        (tmp.length+1) := by
+    induction tmp generalizing inp with
+    | nil => simpa using one _ _ (restoreEnd inp)
+    | cons b tmp ih =>
+      have h := StateTransition.EvalsToInTime.trans _ _ _ _ _ _
+        (one _ _ (restoreStep b tmp inp)) (ih (b::inp))
+      simpa [List.reverse_cons, List.append_assoc, Nat.add_assoc] using h
+  have initial (xs : List Bool) :
+      Turing.initList prefixMachine xs = prefixCfg (some 0) xs [] := by
+    congr 1
+    funext k
+    cases k <;> rfl
+  have final (xs : List Bool) :
+      Turing.haltList prefixMachine xs = prefixCfg none xs [] := by
+    congr 1
+    funext k
+    cases k <;> rfl
+  refine { tm := prefixMachine, inputAlphabet := Equiv.refl Bool,
+    outputAlphabet := Equiv.refl Bool, time := Polynomial.X + 2,
+    outputsFun := ?_ }
+  intro a
+  let xs := BitstringEncoding.bitEncode a.1
+  let rest := BitstringEncoding.bitEncode a.2
+  change StateTransition.EvalsToInTime step
+    (Turing.initList prefixMachine (List.map id (BitstringEncoding.delimit xs ++ rest)))
+    (some (Turing.haltList prefixMachine (List.map id xs)))
+    ((Polynomial.X + 2 : Polynomial Nat).eval (BitstringEncoding.delimit xs ++ rest).length)
+  simp only [List.map_id, initial, final]
+  have hr : StateTransition.EvalsToInTime step
+      (prefixCfg (some 0) (BitstringEncoding.delimit xs ++ rest) [])
+      (some (prefixCfg (some 1) rest xs.reverse)) (xs.length+1) := by
+    simpa using reading xs rest []
+  have hf : StateTransition.EvalsToInTime step
+      (prefixCfg (some 2) [] xs.reverse) (some (prefixCfg none xs []))
+      (xs.length+1) := by
+    simpa using restoring xs.reverse []
+  have h := StateTransition.EvalsToInTime.trans _ _ _ _ _ _
+    (StateTransition.EvalsToInTime.trans _ _ _ _ _ _ hr (discarding rest xs.reverse)) hf
+  convert h using 1
+  simp [BitstringEncoding.length_delimit] <;> omega
+
+#print axioms prefixProjectionCertificate
+
 /-! Goal-directed backward reasoning, not proof by contradiction.
 This is a diagnostic of the actual final goal. It does not add a theorem or
 an axiom of P = NP. The previously unsuccessful refutation is superseded. -/
