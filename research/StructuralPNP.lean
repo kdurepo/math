@@ -522,4 +522,128 @@ theorem resolve_blocks_sat {V : Type} (F P N : List (RClause V)) :
 #print axioms resolve_blocks_size
 #print axioms resolve_blocks_sat
 
+/-- Repeated weighted projection, with arbitrary residual functions.
+    Each step eliminates one bit, including all its multiplicities. -/
+def projectBits : Nat → (List Bool → Nat) → List Bool → Nat
+  | 0, f, t => f t
+  | n + 1, f, t =>
+    projectBits n (fun w => f (false :: w) + f (true :: w)) t
+
+/-- Reference enumeration over exactly n bits. -/
+def sumBits : Nat → (List Bool → Nat) → Nat
+  | 0, f => f []
+  | n + 1, f =>
+    sumBits n (fun w => f (false :: w)) +
+    sumBits n (fun w => f (true :: w))
+
+theorem sumBits_add (n : Nat) (f g : List Bool → Nat) :
+    sumBits n (fun w => f w + g w) = sumBits n f + sumBits n g := by
+  induction n generalizing f g with
+  | zero => rfl
+  | succ n ih =>
+    simp only [sumBits, ih]
+    omega
+
+theorem projectBits_exact (n : Nat) (f : List Bool → Nat) (t : List Bool) :
+    projectBits n f t = sumBits n (fun w => f (w ++ t)) := by
+  induction n generalizing f with
+  | zero => rfl
+  | succ n ih =>
+    simp only [projectBits, ih, sumBits, List.cons_append]
+    exact sumBits_add n (fun w => f (false :: (w ++ t)))
+      (fun w => f (true :: (w ++ t)))
+
+theorem sumBits_pos (n : Nat) (f : List Bool → Nat) :
+    0 < sumBits n f ↔ ∃ w, w.length = n ∧ 0 < f w := by
+  induction n generalizing f with
+  | zero =>
+    simp only [sumBits]
+    constructor
+    · intro h
+      exact ⟨[], rfl, h⟩
+    · rintro ⟨w, hw, h⟩
+      cases w with
+      | nil => exact h
+      | cons b w => simp at hw
+  | succ n ih =>
+    simp only [sumBits]
+    constructor
+    · intro h
+      have hs : 0 < sumBits n (fun w => f (false :: w)) ∨
+          0 < sumBits n (fun w => f (true :: w)) := by omega
+      rcases hs with h | h
+      · obtain ⟨w, hw, hp⟩ := (ih _).mp h
+        exact ⟨false :: w, by simp [hw], hp⟩
+      · obtain ⟨w, hw, hp⟩ := (ih _).mp h
+        exact ⟨true :: w, by simp [hw], hp⟩
+    · rintro ⟨w, hw, hp⟩
+      cases w with
+      | nil => simp at hw
+      | cons b w =>
+        have hw' : w.length = n := by simp at hw; omega
+        cases b with
+        | false =>
+          have h := (ih (fun w => f (false :: w))).mpr ⟨w, hw', hp⟩
+          omega
+        | true =>
+          have h := (ih (fun w => f (true :: w))).mpr ⟨w, hw', hp⟩
+          omega
+
+/-- Complete exact-length witness decision via repeated weighted elimination. -/
+theorem projectBits_decision (n : Nat) (R : List Bool → Bool) :
+    0 < projectBits n (fun w => if R w then 1 else 0) [] ↔
+      ∃ w, w.length = n ∧ R w = true := by
+  rw [projectBits_exact, sumBits_pos]
+  simp only [List.append_nil]
+  constructor
+  · rintro ⟨w, hw, h⟩
+    refine ⟨w, hw, ?_⟩
+    cases hr : R w <;> simp_all
+  · rintro ⟨w, hw, h⟩
+    exact ⟨w, hw, by simp [h]⟩
+
+/-- Exact number of base-weight evaluations in the unfused expansion.
+    A short symbolic term is not by itself an efficient evaluation. -/
+def projectionLeaves : Nat → Nat
+  | 0 => 1
+  | n + 1 => 2 * projectionLeaves n
+
+theorem projectionLeaves_exact (n : Nat) : projectionLeaves n = 2 ^ n := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    rw [projectionLeaves, ih, pow_succ]
+    omega
+
+/-- The polynomial-time obligation is a computational theorem, not an
+    extensional correctness theorem. This transports any genuine bound. -/
+theorem exact_decider_transport (p : Polynomial Nat)
+    (R : (List Bool × List Bool) → Bool) (D : List Bool → Bool)
+    (hD : IsPolyTime D)
+    (h : ∀ x, D x = true ↔
+      ∃ w : List Bool, w.length ≤ p.eval x.length ∧ R (x,w) = true) :
+    IsPolyTime (fun x : List Bool =>
+      decide (0 < count (p.eval x.length) (fun w => R (x,w)))) := by
+  have he : D = (fun x : List Bool =>
+      decide (0 < count (p.eval x.length) (fun w => R (x,w)))) := by
+    funext x
+    have hx := (h x).trans (count_pos (p.eval x.length) (fun w => R (x,w))).symm
+    by_cases hd : D x = true
+    · have hc := hx.mp hd
+      simp [hd, hc]
+    · have hc : ¬ 0 < count (p.eval x.length) (fun w => R (x,w)) :=
+        fun hp => hd (hx.mpr hp)
+      have hf : D x = false := by
+        cases hb : D x <;> simp_all
+      simp [hf, hc]
+  rw [← he]
+  exact hD
+
+#print axioms sumBits_add
+#print axioms projectBits_exact
+#print axioms sumBits_pos
+#print axioms projectBits_decision
+#print axioms projectionLeaves_exact
+#print axioms exact_decider_transport
+
 end StructuralPNP
