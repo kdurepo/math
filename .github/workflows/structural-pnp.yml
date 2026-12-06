@@ -52,7 +52,7 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP/formal-conjectures"
           lake env lean "$GITHUB_WORKSPACE/research/StructuralPNP.lean" | tee "$RUNNER_TEMP/pnp-audit.txt"
-          python3 -c 'import re,sys; s=open(sys.argv[1]).read(); assert "sorryAx" not in s; names=["count_split","count_pos","np_subset_p","conditional_collapse"]; allowed={"propext","Classical.choice","Quot.sound"}; lines=s.splitlines(); assert all(any(n in l and ("does not depend on any axioms" in l or ("depends on axioms:" in l and set(re.findall(r"[A-Za-z_.]+",l.split("depends on axioms:",1)[1])) <= allowed)) for l in lines) for n in names)' "$RUNNER_TEMP/pnp-audit.txt"
+          python3 -c 'import re,sys; s=open(sys.argv[1]).read(); assert "sorryAx" not in s; names=["count_split","count_pos","np_subset_p","conditional_collapse","count_exact","table_correct","table_decision","cells_exact","treeNodes_exact","universal_iff"]; allowed={"propext","Classical.choice","Quot.sound"}; lines=s.splitlines(); assert all(any(n in l and ("does not depend on any axioms" in l or ("depends on axioms:" in l and set(re.findall(r"[A-Za-z_.]+",l.split("depends on axioms:",1)[1])) <= allowed)) for l in lines) for n in names)' "$RUNNER_TEMP/pnp-audit.txt"
       - name: Save proof audit
         if: always()
         uses: actions/upload-artifact@v4
