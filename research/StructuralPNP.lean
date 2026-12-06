@@ -1918,13 +1918,13 @@ def paperReuseVisits : List Nat → List (RClause Nat) → Nat
         (if paperReuseSAT vs A then 0 else paperReuseVisits vs B)
 
 theorem paper_reuse_hard_visits (n : Nat) :
-    paperReuseVisits (hardOrder n) (branchHard n) = n+3 := by
+    paperReuseVisits (hardOrder n) (branchHard n) = n+2 := by
   induction n with
   | zero => decide
   | succ n ih =>
     rw [hardOrder, paperReuseVisits, if_neg (branch_hard_nonempty (n+1)).2]
     simp only [(branch_hard_nonempty (n+1)).1, Bool.false_eq_true,
-      if_false, branch_hard_step, if_pos rfl, ih]
+      if_false, branch_hard_step, if_pos (Eq.refl (branchHard n)), ih]
     omega
 
 /-- The original obstruction family is handled exactly by the old
@@ -1933,7 +1933,7 @@ and weighted-elimination identities remain available. -/
 theorem paper_reuse_family_final (n : Nat) :
     cnfMass (branchHard n) = 3*n+4 ∧
     branchVisits (hardOrder n) (branchHard n) = 2^(n+2)-1 ∧
-    paperReuseVisits (hardOrder n) (branchHard n) = n+3 ∧
+    paperReuseVisits (hardOrder n) (branchHard n) = n+2 ∧
     paperReuseSAT (hardOrder n) (branchHard n) = false := by
   refine ⟨branch_hard_mass n, branch_hard_visits n,
     paper_reuse_hard_visits n, ?_⟩
@@ -1943,6 +1943,102 @@ theorem paper_reuse_family_final (n : Nat) :
 #print axioms paper_reuse_general_correct
 #print axioms paper_reuse_hard_visits
 #print axioms paper_reuse_family_final
+
+/-! End-to-end accounting for the executable identical-residual solver.
+Each visit charges for the restrictions, equality check and local list
+processing. This is an explicit size-charge model, not a TM2 certificate. -/
+
+def paperReuseCharge : List Nat → List (RClause Nat) → Nat
+  | [], F => massCost (cnfMass F)
+  | v::vs, F =>
+    if [] ∈ F then massCost (cnfMass F) else
+      if F.isEmpty then massCost (cnfMass F) else
+        let A := restrictCNF v false F
+        let B := restrictCNF v true F
+        if A = B then massCost (cnfMass F) + paperReuseCharge vs A
+        else massCost (cnfMass F) + paperReuseCharge vs A +
+          (if paperReuseSAT vs A then 0 else paperReuseCharge vs B)
+
+theorem paper_reuse_charge_bound (vs : List Nat) (F : List (RClause Nat)) :
+    paperReuseCharge vs F ≤ paperReuseVisits vs F * massCost (cnfMass F) := by
+  induction vs generalizing F with
+  | nil => simp [paperReuseCharge, paperReuseVisits]
+  | cons v vs ih =>
+    have h0 := (ih (restrictCNF v false F)).trans
+      (Nat.mul_le_mul_left _ (mass_cost_mono (restrict_mass_le v false F)))
+    have h1 := (ih (restrictCNF v true F)).trans
+      (Nat.mul_le_mul_left _ (mass_cost_mono (restrict_mass_le v true F)))
+    by_cases he : [] ∈ F
+    · simp [paperReuseCharge, paperReuseVisits, he]
+    · by_cases hz : F.isEmpty = true
+      · simp [paperReuseCharge, paperReuseVisits, he, hz]
+      · by_cases hab : restrictCNF v false F = restrictCNF v true F
+        · simp only [paperReuseCharge, paperReuseVisits, if_neg he,
+            if_neg hz, if_pos hab, Nat.add_mul, Nat.one_mul]
+          exact Nat.add_le_add_left h0 _
+        · by_cases hb : paperReuseSAT vs (restrictCNF v false F) = true
+          · simp only [paperReuseCharge, paperReuseVisits, if_neg he,
+              if_neg hz, if_neg hab, if_pos hb, Nat.add_zero, Nat.add_mul, Nat.one_mul]
+            exact Nat.add_le_add_left h0 _
+          · simp only [paperReuseCharge, paperReuseVisits, if_neg he,
+              if_neg hz, if_neg hab, if_neg hb, Nat.add_mul, Nat.one_mul]
+            exact Nat.add_le_add (Nat.add_le_add_left h0 _) h1
+
+theorem paper_reuse_visits_le_branch (vs : List Nat) (F : List (RClause Nat)) :
+    paperReuseVisits vs F ≤ branchVisits vs F := by
+  induction vs generalizing F with
+  | nil => simp [paperReuseVisits, branchVisits]
+  | cons v vs ih =>
+    have h0 := ih (restrictCNF v false F)
+    have h1 := ih (restrictCNF v true F)
+    by_cases he : [] ∈ F
+    · simp [paperReuseVisits, branchVisits, he]
+    · by_cases hz : F.isEmpty = true
+      · simp [paperReuseVisits, branchVisits, he, hz]
+      · by_cases hab : restrictCNF v false F = restrictCNF v true F
+        · simp only [paperReuseVisits, branchVisits, if_neg he,
+            if_neg hz, if_pos hab]
+          omega
+        · by_cases hb : branchSAT vs (restrictCNF v false F) = true
+          · simp only [paperReuseVisits, branchVisits, if_neg he,
+              if_neg hz, if_neg hab, paper_reuse_eq, if_pos hb, Nat.add_zero]
+            omega
+          · simp only [paperReuseVisits, branchVisits, if_neg he,
+              if_neg hz, if_neg hab, paper_reuse_eq, if_neg hb]
+            omega
+
+theorem paper_reuse_hard_charge (n : Nat) :
+    paperReuseCharge (hardOrder n) (branchHard n) ≤
+      (n+2)*massCost (3*n+4) := by
+  have h := paper_reuse_charge_bound (hardOrder n) (branchHard n)
+  rw [paper_reuse_hard_visits, branch_hard_mass] at h
+  exact h
+
+/-- Final unconditional certificate for all finite CNFs: exact decision,
+agreement, nonincreasing visits and the complete explicit size-charge
+upper bound. This is not an assertion that every input takes polynomial time. -/
+theorem paper_general_final (F : List (RClause Nat)) :
+    (paperReuseGeneralSAT F = true ↔ ∃ a : Nat → Bool, cnfHolds a F) ∧
+    (paperReuseGeneralSAT F = false ↔ ¬ ∃ a : Nat → Bool, cnfHolds a F) ∧
+    paperReuseGeneralSAT F = generalSATReduced F ∧
+    paperReuseVisits (dpVariables F) F ≤ branchVisits (dpVariables F) F ∧
+    paperReuseCharge (dpVariables F) F ≤
+      treeNodes (dpVariables F).length * massCost (cnfMass F) := by
+  have hcorrect := paper_reuse_general_correct F
+  have hagree : paperReuseGeneralSAT F = generalSATReduced F := by
+    have h := hcorrect.trans (general_sat_reduced_correct F).symm
+    cases hp : paperReuseGeneralSAT F <;> cases hd : generalSATReduced F <;> simp_all
+  refine ⟨hcorrect, ?_, hagree, paper_reuse_visits_le_branch _ _, ?_⟩
+  · rw [hagree]
+    exact (general_sat_final F).2.1
+  · exact (paper_reuse_charge_bound _ _).trans
+      (Nat.mul_le_mul_right _
+        ((paper_reuse_visits_le_branch _ _).trans (branch_visits_bound _ _)))
+
+#print axioms paper_reuse_charge_bound
+#print axioms paper_reuse_visits_le_branch
+#print axioms paper_reuse_hard_charge
+#print axioms paper_general_final
 
 /-! Concrete preprocessing machine for the known inclusion P ⊆ NP.
 It removes the first component's outer delimiter and discards the second
