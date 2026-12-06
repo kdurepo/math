@@ -1270,20 +1270,15 @@ example : True := by
     match goals with
     | [_, gU] =>
       Lean.Elab.Tactic.setGoals [gU]
-      Lean.Elab.Tactic.evalTactic (← `(tactic|
-        unfold UniversalPolyDecision
-        intro p R hR
-        have hc : ∀ x : List Bool,
-            decide (0 < (words (p.eval x.length)).countP
-              (fun w => R (x,w))) = true ↔
-            ∃ w : List Bool, w.length ≤ p.eval x.length ∧ R (x,w) = true := by
-          intro x
-          simp only [← count_exact, decide_eq_true_eq, count_pos]
-        first
-        | apply exact_decider_transport
-          swap
-          exact hc
-        | refine exact_decider_transport p R _ ?_ hc))
+      Lean.Elab.Tactic.evalTactic
+        (← `(tactic| unfold UniversalPolyDecision; intro p R hR;
+          refine exact_decider_transport p R
+            (fun x => decide (0 < (words (p.eval x.length)).countP
+              (fun w => R (x,w)))) ?_ ?_))
+      Lean.Elab.Tactic.evalTactic (← `(tactic| swap))
+      Lean.Elab.Tactic.evalTactic (← `(tactic| intro x))
+      Lean.Elab.Tactic.evalTactic
+        (← `(tactic| simp only [← count_exact, decide_eq_true_eq, count_pos]))
       Lean.logInfo "BACKWARD_STEP_2: executable candidate derived from existing enumeration specification"
       Lean.Elab.Tactic.evalTactic (← `(tactic| trace_state))
       let obligations ← Lean.Elab.Tactic.getGoals
