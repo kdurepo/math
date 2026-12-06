@@ -1020,13 +1020,13 @@ theorem dp_eliminate_cover (v : Nat) (vs : List Nat) (F : List (RClause Nat))
   obtain ⟨d,hd,rfl⟩ := List.mem_map.mp (List.mem_eraseDups.mp hc)
   have hl' : l ∈ d := List.mem_eraseDups.mp hl
   unfold dpRaw resolveBlocks at hd
-  rcases List.mem_append.mp hd with hz | hp
+  rcases List.mem_append.mp hd with hz | hcross
   · exact group _ d hz l hl'
-  · obtain ⟨p,hp,hm⟩ := List.mem_flatMap.mp hp
-    obtain ⟨q,hq,rfl⟩ := List.mem_map.mp hm
+  · obtain ⟨p,hpos,hm⟩ := List.mem_flatMap.mp hcross
+    obtain ⟨q,hneg,rfl⟩ := List.mem_map.mp hm
     rcases List.mem_append.mp hl' with hpl | hql
-    · exact group _ p hp l hpl
-    · exact group _ q hq l hql
+    · exact group _ p hpos l hpl
+    · exact group _ q hneg l hql
 
 def dpSolve : List Nat → List (RClause Nat) → Bool
   | [], F => F.isEmpty
@@ -1437,6 +1437,103 @@ theorem dense_peak_lower (n : Nat) :
 #print axioms dense_peak_bound
 #print axioms dense_peak_mass
 #print axioms dense_peak_lower
+
+/-! Final general-SAT certificate for the reduced solver.
+The accounting charge below is an explicit size-based model for list
+processing, including intermediate raw resolvents before deduplication.
+It is NOT a proven TM2 runtime or a polynomial bound on all SAT inputs. -/
+
+abbrev dpVariables (F : List (RClause Nat)) : List Nat :=
+  (F.flatMap fun c => c.map Prod.fst).eraseDups
+
+def dpPeak : List Nat → List (RClause Nat) → Nat
+  | [], F => cnfMass F
+  | v::vs, F =>
+    if [] ∈ F then cnfMass F
+    else max (cnfMass F + cnfMass (dpRaw v F))
+      (dpPeak vs (dpEliminate v F))
+
+def dpWork : List Nat → List (RClause Nat) → Nat
+  | [], _ => 1
+  | v::vs, F =>
+    if [] ∈ F then massCost (cnfMass F)
+    else massCost (cnfMass F + cnfMass (dpRaw v F)) +
+      dpWork vs (dpEliminate v F)
+
+def dpTotalWork (F : List (RClause Nat)) : Nat :=
+  massCost (cnfMass F) + dpWork (dpVariables F) F
+
+theorem dp_work_le_peak (vs : List Nat) (F : List (RClause Nat)) :
+    dpWork vs F ≤ 1 + vs.length * massCost (dpPeak vs F) := by
+  induction vs generalizing F with
+  | nil => simp [dpWork]
+  | cons v vs ih =>
+    by_cases he : [] ∈ F
+    · simp only [dpWork, dpPeak, if_pos he, List.length_cons, Nat.succ_mul]
+      omega
+    · simp only [dpWork, dpPeak, if_neg he, List.length_cons]
+      let s := cnfMass F + cnfMass (dpRaw v F)
+      let G := dpEliminate v F
+      let t := dpPeak vs G
+      change massCost s + dpWork vs G ≤
+        1 + (vs.length+1) * massCost (max s t)
+      have hrec : dpWork vs G ≤ 1 + vs.length * massCost t := ih G
+      have hleft : massCost s ≤ massCost (max s t) :=
+        mass_cost_mono (Nat.le_max_left s t)
+      have hright : vs.length * massCost t ≤
+          vs.length * massCost (max s t) :=
+        Nat.mul_le_mul_left _ (mass_cost_mono (Nat.le_max_right s t))
+      calc
+        massCost s + dpWork vs G ≤
+          massCost s + (1 + vs.length * massCost t) :=
+            Nat.add_le_add_left hrec _
+        _ ≤ massCost (max s t) + (1 + vs.length * massCost (max s t)) :=
+          Nat.add_le_add hleft (Nat.add_le_add_left hright 1)
+        _ = 1 + (vs.length+1) * massCost (max s t) := by
+          rw [Nat.succ_mul]
+          ac_rfl
+
+theorem dp_variables_length_le (F : List (RClause Nat)) :
+    (dpVariables F).length ≤ cnfMass F := by
+  have hflat : (F.flatMap fun c => c.map Prod.fst).length ≤ cnfMass F := by
+    induction F with
+    | nil => simp [cnfMass]
+    | cons c F ih =>
+      simp only [List.flatMap_cons, List.length_append, List.length_map,
+        cnfMass, List.map_cons, List.sum_cons] at *
+      omega
+  have hd : (dpVariables F).length ≤
+      (F.flatMap fun c => c.map Prod.fst).length := by
+    unfold dpVariables
+    first
+    | exact List.length_eraseDups_le _
+    | exact List.length_eraseDups_le
+    | exact (List.eraseDups_sublist _).length_le
+    | exact?
+  exact hd.trans hflat
+
+/-- One end-to-end statement: exact SAT, exact UNSAT, agreement with the
+previous general solver, and total size-accounting upper bound.
+The peak contains raw resolvents as well as retained clauses. -/
+theorem general_sat_final (F : List (RClause Nat)) :
+    (generalSATReduced F = true ↔ ∃ a : Nat → Bool, cnfHolds a F) ∧
+    (generalSATReduced F = false ↔ ¬ ∃ a : Nat → Bool, cnfHolds a F) ∧
+    generalSATReduced F = generalSAT F ∧
+    dpTotalWork F ≤ massCost (cnfMass F) + 1 +
+      cnfMass F * massCost (dpPeak (dpVariables F) F) := by
+  refine ⟨general_sat_reduced_correct F, ?_,
+    general_sat_reduced_agrees F, ?_⟩
+  · rw [general_sat_reduced_agrees]
+    exact general_unsat_correct F
+  · have h := dp_work_le_peak (dpVariables F) F
+    have hk := Nat.mul_le_mul_right (massCost (dpPeak (dpVariables F) F))
+      (dp_variables_length_le F)
+    unfold dpTotalWork
+    omega
+
+#print axioms dp_work_le_peak
+#print axioms dp_variables_length_le
+#print axioms general_sat_final
 
 /-! Concrete preprocessing machine for the known inclusion P ⊆ NP.
 It removes the first component's outer delimiter and discards the second
