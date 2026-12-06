@@ -289,4 +289,59 @@ theorem fixed_order_cells_lower (m k : Nat)
 #print axioms np_subset_p
 #print axioms conditional_collapse
 
+/-- Exact independent-component decomposition for arbitrary finite model spaces. -/
+theorem independent_count {A B : Type} [Finite A] [Finite B]
+    (P : A → Prop) (Q : B → Prop) :
+    Nat.card {z : A × B // P z.1 ∧ Q z.2} =
+      Nat.card {a : A // P a} * Nat.card {b : B // Q b} := by
+  let e : {z : A × B // P z.1 ∧ Q z.2} ≃
+      ({a : A // P a} × {b : B // Q b}) :=
+    { toFun := fun z => (⟨z.val.1, z.property.1⟩, ⟨z.val.2, z.property.2⟩)
+      invFun := fun z => ⟨(z.1.val, z.2.val), z.1.property, z.2.property⟩
+      left_inv := by rintro ⟨⟨a, b⟩, ha, hb⟩; rfl
+      right_inv := by rintro ⟨⟨a, ha⟩, ⟨b, hb⟩⟩; rfl }
+  rw [Nat.card_congr e, Nat.card_prod]
+
+/-- An unconstrained block of m Boolean variables multiplies the count by 2^m. -/
+theorem free_block_count {A : Type} [Finite A] (P : A → Prop) (m : Nat) :
+    Nat.card {z : A × (Fin m → Bool) // P z.1} =
+      Nat.card {a : A // P a} * 2 ^ m := by
+  let e : {z : A × (Fin m → Bool) // P z.1} ≃
+      ({a : A // P a} × (Fin m → Bool)) :=
+    { toFun := fun z => (⟨z.val.1, z.property⟩, z.val.2)
+      invFun := fun z => ⟨(z.1.val, z.2), z.1.property⟩
+      left_inv := by rintro ⟨⟨a, b⟩, h⟩; rfl
+      right_inv := by rintro ⟨⟨a, h⟩, b⟩; rfl }
+  rw [Nat.card_congr e, Nat.card_prod]
+  simp [Nat.card_eq_fintype_card]
+
+open scoped BigOperators
+
+/-- Independent weighted factors multiply; no complexity assumption. -/
+theorem independent_weighted {A B : Type} [Fintype A] [Fintype B]
+    (f : A → Nat) (g : B → Nat) :
+    (∑ a : A, ∑ b : B, f a * g b) =
+      (∑ a : A, f a) * (∑ b : B, g b) := by
+  simp only [Finset.sum_mul, Finset.mul_sum]
+
+/-- Shared separator variables are summed only once, with exact local products. -/
+theorem separator_weighted {S A B : Type} [Fintype S] [Fintype A] [Fintype B]
+    (f : S → A → Nat) (g : S → B → Nat) :
+    (∑ s : S, ∑ a : A, ∑ b : B, f s a * g s b) =
+      ∑ s : S, (∑ a : A, f s a) * (∑ b : B, g s b) := by
+  simp only [Finset.sum_mul, Finset.mul_sum]
+
+/-- Exact weighted elimination of a local block. Factors outside the block remain. -/
+theorem eliminate_weighted {A B : Type} [Fintype A] [Fintype B]
+    (f : A → Nat) (g : A → B → Nat) :
+    (∑ a : A, ∑ b : B, f a * g a b) =
+      ∑ a : A, f a * (∑ b : B, g a b) := by
+  simp only [Finset.mul_sum]
+
+#print axioms independent_count
+#print axioms free_block_count
+#print axioms independent_weighted
+#print axioms separator_weighted
+#print axioms eliminate_weighted
+
 end StructuralPNP
