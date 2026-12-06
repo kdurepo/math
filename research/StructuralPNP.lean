@@ -189,6 +189,92 @@ theorem universal_iff : UniversalPolyDecision ↔ NP ⊆ P := by
       rw [decide_eq_true_eq, count_pos]
     exact h hD
 
+/-- Equality of the two halves is a CNF of two binary clauses per bit. -/
+def equalityCNF {m : Nat} (a b : Fin m → Bool) : Prop :=
+  ∀ i, ((!a i || b i) && (a i || !b i)) = true
+
+theorem equality_cnf_iff {m : Nat} (a b : Fin m → Bool) :
+    equalityCNF a b ↔ a = b := by
+  constructor
+  · intro h
+    funext i
+    have hi := h i
+    cases ha : a i <;> cases hb : b i <;> simp_all
+  · intro h
+    subst b
+    intro i
+    cases ha : a i <;> simp [ha]
+
+/-- Exact count of the diagonal assignments, without enumerating pairs. -/
+theorem equality_count (m : Nat) :
+    Nat.card {p : (Fin m → Bool) × (Fin m → Bool) // p.1 = p.2} = 2 ^ m := by
+  let e : {p : (Fin m → Bool) × (Fin m → Bool) // p.1 = p.2} ≃
+      (Fin m → Bool) :=
+    { toFun := fun p => p.val.1
+      invFun := fun a => ⟨(a, a), rfl⟩
+      left_inv := by
+        rintro ⟨⟨a, b⟩, h⟩
+        change a = b at h
+        subst b
+        rfl
+      right_inv := fun _ => rfl }
+  rw [Nat.card_congr e, Nat.card_eq_fintype_card]
+  simp
+
+/-- A deterministic residual state cannot merge two different prefixes of
+    the equality language when every first-half bit precedes the second half. -/
+theorem fixed_order_state_lower (m k : Nat)
+    (step : Fin k → Bool → Fin k) (out : Fin k → Bool) (s : Fin k)
+    (h : ∀ a b : Fin m → Bool,
+      accepts step out s (List.ofFn a ++ List.ofFn b) = decide (a = b)) :
+    2 ^ m ≤ k := by
+  let e : (Fin m → Bool) → Fin k := fun a => (List.ofFn a).foldl step s
+  have hinj : Function.Injective e := by
+    intro a b hab
+    change (List.ofFn a).foldl step s = (List.ofFn b).foldl step s at hab
+    have hself : accepts step out s (List.ofFn a ++ List.ofFn a) = true := by
+      rw [h]
+      simp
+    have hcross : accepts step out s (List.ofFn b ++ List.ofFn a) = true := by
+      simp only [accepts, List.foldl_append] at hself ⊢
+      rw [← hab]
+      exact hself
+    have hba : decide (b = a) = true := (h b a).symm.trans hcross
+    exact (of_decide_eq_true hba).symm
+  simpa using Fintype.card_le_of_injective e hinj
+
+/-- The preceding lower bound applies directly to the verified two-literal CNF. -/
+theorem fixed_order_cnf_lower (m k : Nat)
+    (step : Fin k → Bool → Fin k) (out : Fin k → Bool) (s : Fin k)
+    (h : ∀ a b : Fin m → Bool,
+      accepts step out s (List.ofFn a ++ List.ofFn b) = true ↔ equalityCNF a b) :
+    2 ^ m ≤ k := by
+  apply fixed_order_state_lower m k step out s
+  intro a b
+  have hi := (h a b).trans (equality_cnf_iff a b)
+  by_cases he : a = b
+  · have ht := hi.mpr he
+    simp [ht, he]
+  · have hf : accepts step out s (List.ofFn a ++ List.ofFn b) = false := by
+      cases hv : accepts step out s (List.ofFn a ++ List.ofFn b)
+      · rfl
+      · exact False.elim (he (hi.mp hv))
+    simp [hf, he]
+
+theorem fixed_order_cells_lower (m k : Nat)
+    (step : Fin k → Bool → Fin k) (out : Fin k → Bool) (s : Fin k)
+    (h : ∀ a b : Fin m → Bool,
+      accepts step out s (List.ofFn a ++ List.ofFn b) = true ↔ equalityCNF a b) :
+    2 ^ m * (2 * m + 1) ≤ cells k (2 * m) := by
+  rw [cells_exact]
+  exact Nat.mul_le_mul_right _ (fixed_order_cnf_lower m k step out s h)
+
+#print axioms equality_cnf_iff
+#print axioms equality_count
+#print axioms fixed_order_state_lower
+#print axioms fixed_order_cnf_lower
+#print axioms fixed_order_cells_lower
+
 #print axioms count_exact
 #print axioms table_correct
 #print axioms table_decision
