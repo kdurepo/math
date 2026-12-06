@@ -1502,14 +1502,26 @@ theorem dp_variables_length_le (F : List (RClause Nat)) :
       simp only [List.flatMap_cons, List.length_append, List.length_map,
         cnfMass, List.map_cons, List.sum_cons] at *
       omega
+  have dedupBound (n : Nat) (xs : List Nat) (h : xs.length ≤ n) :
+      xs.eraseDups.length ≤ xs.length := by
+    induction n generalizing xs with
+    | zero =>
+      cases xs with
+      | nil => simp
+      | cons a xs => simp at h
+    | succ n ih =>
+      cases xs with
+      | nil => simp
+      | cons a xs =>
+        have hx : xs.length ≤ n := Nat.le_of_succ_le_succ h
+        have hf : (xs.filter fun b => !b == a).length ≤ xs.length :=
+          List.length_filter_le _ _
+        have hr := ih (xs.filter fun b => !b == a) (hf.trans hx)
+        simp only [List.eraseDups_cons, List.length_cons]
+        exact Nat.succ_le_succ (hr.trans hf)
   have hd : (dpVariables F).length ≤
-      (F.flatMap fun c => c.map Prod.fst).length := by
-    unfold dpVariables
-    first
-    | exact List.length_eraseDups_le _
-    | exact List.length_eraseDups_le
-    | exact (List.eraseDups_sublist _).length_le
-    | exact?
+      (F.flatMap fun c => c.map Prod.fst).length :=
+    dedupBound _ _ (Nat.le_refl _)
   exact hd.trans hflat
 
 /-- One end-to-end statement: exact SAT, exact UNSAT, agreement with the
