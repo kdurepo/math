@@ -1547,6 +1547,147 @@ theorem general_sat_final (F : List (RClause Nat)) :
 #print axioms dp_variables_length_le
 #print axioms general_sat_final
 
+/-! Stage 1: avoid cross-product materialization by traversing restricted
+CNFs depth-first. This alternative trades the resolvent-size bottleneck
+for the number of explored branches. Polynomial space does not imply
+polynomial time. The following charges count list mass, not TM2 steps. -/
+
+def branchSAT : List Nat → List (RClause Nat) → Bool
+  | [], F => F.isEmpty
+  | v::vs, F =>
+    if [] ∈ F then false else
+      if F.isEmpty then true else
+        branchSAT vs (restrictCNF v false F) ||
+        branchSAT vs (restrictCNF v true F)
+
+theorem branch_sat_correct (vs : List Nat) (F : List (RClause Nat))
+    (h : ∀ c ∈ F, ∀ l ∈ c, l.1 ∈ vs) :
+    branchSAT vs F = true ↔ ∃ a : Nat → Bool, cnfHolds a F := by
+  induction vs generalizing F with
+  | nil =>
+    simpa [branchSAT, dpSolve] using dp_solve_correct [] F h
+  | cons v vs ih =>
+    by_cases he : [] ∈ F
+    · have hn : ¬ ∃ a : Nat → Bool, cnfHolds a F := by
+        rintro ⟨a,ha⟩
+        simpa [clauseHolds] using ha [] he
+      simp [branchSAT, he, hn]
+    · cases F with
+      | nil => simp [branchSAT, cnfHolds]
+      | cons c cs =>
+        let G := c::cs
+        have cover (b : Bool) :
+            ∀ d ∈ restrictCNF v b G, ∀ l ∈ d, l.1 ∈ vs := by
+          intro d hd l hl
+          obtain ⟨e,he',rfl⟩ := List.mem_map.mp hd
+          have hl' : l ∈ e ∧ l.1 ≠ v := by simpa [dropPivot] using hl
+          rcases List.mem_cons.mp
+              (h e (List.mem_filter.mp he').1 l hl'.1) with hv | hv
+          · exact False.elim (hl'.2 hv)
+          · exact hv
+        have h0 := ih _ (cover false)
+        have h1 := ih _ (cover true)
+        change branchSAT (v::vs) G = true ↔ ∃ a : Nat → Bool, cnfHolds a G
+        have hne : G.isEmpty = false := rfl
+        simp only [branchSAT, if_neg he, hne, Bool.false_eq_true, if_false,
+          Bool.or_eq_true, h0, h1]
+        constructor
+        · rintro (⟨a,ha⟩ | ⟨a,ha⟩)
+          · exact ⟨Function.update a v false,
+              (restrict_cnf_correct a v false G).mp ha⟩
+          · exact ⟨Function.update a v true,
+              (restrict_cnf_correct a v true G).mp ha⟩
+        · rintro ⟨a,ha⟩
+          have hu : cnfHolds (Function.update a v (a v)) G := by simpa using ha
+          cases hb : a v
+          · left
+            exact ⟨a, (restrict_cnf_correct a v false G).mpr (by simpa [hb] using hu)⟩
+          · right
+            exact ⟨a, (restrict_cnf_correct a v true G).mpr (by simpa [hb] using hu)⟩
+
+def branchGeneralSAT (F : List (RClause Nat)) : Bool :=
+  branchSAT (dpVariables F) F
+
+theorem branch_general_correct (F : List (RClause Nat)) :
+    branchGeneralSAT F = true ↔ ∃ a : Nat → Bool, cnfHolds a F := by
+  apply branch_sat_correct
+  intro c hc l hl
+  apply List.mem_eraseDups.mpr
+  exact List.mem_flatMap.mpr ⟨c,hc,List.mem_map.mpr ⟨l,hl,rfl⟩⟩
+
+/-- Total residual mass along the largest root-to-leaf path of the full
+restriction tree (an upper envelope even when branches are pruned). -/
+def branchStackMass : List Nat → List (RClause Nat) → Nat
+  | [], F => cnfMass F
+  | v::vs, F => cnfMass F + max
+      (branchStackMass vs (restrictCNF v false F))
+      (branchStackMass vs (restrictCNF v true F))
+
+theorem branch_stack_bound (vs : List Nat) (F : List (RClause Nat)) :
+    branchStackMass vs F ≤ (vs.length+1)*cnfMass F := by
+  induction vs generalizing F with
+  | nil => simp [branchStackMass]
+  | cons v vs ih =>
+    have h0 := (ih (restrictCNF v false F)).trans
+      (Nat.mul_le_mul_left (vs.length+1) (restrict_mass_le v false F))
+    have h1 := (ih (restrictCNF v true F)).trans
+      (Nat.mul_le_mul_left (vs.length+1) (restrict_mass_le v true F))
+    calc
+      branchStackMass (v::vs) F ≤ cnfMass F + (vs.length+1)*cnfMass F :=
+        Nat.add_le_add_left (max_le h0 h1) _
+      _ = ((v::vs).length+1)*cnfMass F := by
+        simp only [List.length_cons, Nat.add_mul, Nat.one_mul]
+        omega
+
+/-- Full-tree size charge. This includes both branches even when evaluation
+short-circuits; it is a conservative envelope, not actual machine time. -/
+def branchTreeCharge : List Nat → List (RClause Nat) → Nat
+  | [], F => massCost (cnfMass F)
+  | v::vs, F => massCost (cnfMass F) +
+      branchTreeCharge vs (restrictCNF v false F) +
+      branchTreeCharge vs (restrictCNF v true F)
+
+theorem branch_tree_charge_bound (vs : List Nat) (F : List (RClause Nat)) :
+    branchTreeCharge vs F ≤ treeNodes vs.length * massCost (cnfMass F) := by
+  induction vs generalizing F with
+  | nil => simp [branchTreeCharge, treeNodes]
+  | cons v vs ih =>
+    have h0 := (ih (restrictCNF v false F)).trans
+      (Nat.mul_le_mul_left (treeNodes vs.length)
+        (mass_cost_mono (restrict_mass_le v false F)))
+    have h1 := (ih (restrictCNF v true F)).trans
+      (Nat.mul_le_mul_left (treeNodes vs.length)
+        (mass_cost_mono (restrict_mass_le v true F)))
+    calc
+      branchTreeCharge (v::vs) F ≤ massCost (cnfMass F) +
+          treeNodes vs.length * massCost (cnfMass F) +
+          treeNodes vs.length * massCost (cnfMass F) :=
+        Nat.add_le_add (Nat.add_le_add_left h0 _) h1
+      _ = treeNodes (v::vs).length * massCost (cnfMass F) := by
+        simp only [List.length_cons, treeNodes]
+        ring
+
+/-- Stage 1 final: retain the existing general-SAT semantics and replace the
+materialized resolvent blow-up with a polynomial path-mass bound. The total
+full-tree charge still has an exponential upper bound. -/
+theorem branch_general_final (F : List (RClause Nat)) :
+    (branchGeneralSAT F = true ↔ ∃ a : Nat → Bool, cnfHolds a F) ∧
+    branchGeneralSAT F = generalSATReduced F ∧
+    branchStackMass (dpVariables F) F ≤ (cnfMass F+1)*cnfMass F ∧
+    branchTreeCharge (dpVariables F) F ≤
+      treeNodes (dpVariables F).length * massCost (cnfMass F) := by
+  refine ⟨branch_general_correct F, ?_, ?_, branch_tree_charge_bound _ _⟩
+  · have h := (branch_general_correct F).trans (general_sat_reduced_correct F).symm
+    cases hb : branchGeneralSAT F <;> cases hd : generalSATReduced F <;> simp_all
+  · exact (branch_stack_bound _ _).trans
+      (Nat.mul_le_mul_right (cnfMass F) (Nat.add_le_add_right (dp_variables_length_le F) 1))
+
+#print axioms branch_sat_correct
+#print axioms branch_general_correct
+#print axioms branch_stack_bound
+#print axioms branch_tree_charge_bound
+#print axioms branch_general_final
+
 /-! Concrete preprocessing machine for the known inclusion P ⊆ NP.
 It removes the first component's outer delimiter and discards the second
 component. It does not assume general polynomial-time machine composition. -/
