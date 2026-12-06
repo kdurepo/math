@@ -322,14 +322,17 @@ theorem independent_weighted {A B : Type} [Fintype A] [Fintype B]
     (f : A → Nat) (g : B → Nat) :
     (∑ a : A, ∑ b : B, f a * g b) =
       (∑ a : A, f a) * (∑ b : B, g b) := by
-  simp only [Finset.sum_mul, Finset.mul_sum]
+  rw [Finset.sum_mul]
+  simp only [Finset.mul_sum]
 
 /-- Shared separator variables are summed only once, with exact local products. -/
 theorem separator_weighted {S A B : Type} [Fintype S] [Fintype A] [Fintype B]
     (f : S → A → Nat) (g : S → B → Nat) :
     (∑ s : S, ∑ a : A, ∑ b : B, f s a * g s b) =
       ∑ s : S, (∑ a : A, f s a) * (∑ b : B, g s b) := by
-  simp only [Finset.sum_mul, Finset.mul_sum]
+  apply Finset.sum_congr rfl
+  intro s _
+  exact independent_weighted (f s) (g s)
 
 /-- Exact weighted elimination of a local block. Factors outside the block remain. -/
 theorem eliminate_weighted {A B : Type} [Fintype A] [Fintype B]
