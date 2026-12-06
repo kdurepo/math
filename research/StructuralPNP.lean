@@ -1589,8 +1589,13 @@ theorem branch_sat_correct (vs : List Nat) (F : List (RClause Nat))
         have h1 := ih _ (cover true)
         change branchSAT (v::vs) G = true ↔ ∃ a : Nat → Bool, cnfHolds a G
         have hne : G.isEmpty = false := rfl
-        simp only [branchSAT, if_neg he, hne, Bool.false_eq_true, if_false,
-          Bool.or_eq_true, h0, h1]
+        have heG : [] ∉ G := he
+        have hs : branchSAT (v::vs) G =
+            (branchSAT vs (restrictCNF v false G) ||
+             branchSAT vs (restrictCNF v true G)) := by
+          rw [branchSAT, if_neg heG]
+          simp only [hne, Bool.false_eq_true, if_false]
+        rw [hs, Bool.or_eq_true, h0, h1]
         constructor
         · rintro (⟨a,ha⟩ | ⟨a,ha⟩)
           · exact ⟨Function.update a v false,
@@ -1687,6 +1692,181 @@ theorem branch_general_final (F : List (RClause Nat)) :
 #print axioms branch_stack_bound
 #print axioms branch_tree_charge_bound
 #print axioms branch_general_final
+
+/-! Stage 2: count visited nodes of the actual short-circuit recursion,
+not the number of stored clauses. The charge is still a list-size model. -/
+
+def branchVisits : List Nat → List (RClause Nat) → Nat
+  | [], _ => 1
+  | v::vs, F =>
+    if [] ∈ F then 1 else if F.isEmpty then 1 else
+      1 + branchVisits vs (restrictCNF v false F) +
+        (if branchSAT vs (restrictCNF v false F) then 0
+         else branchVisits vs (restrictCNF v true F))
+
+def branchCharge : List Nat → List (RClause Nat) → Nat
+  | [], F => massCost (cnfMass F)
+  | v::vs, F =>
+    if [] ∈ F then massCost (cnfMass F) else
+      if F.isEmpty then massCost (cnfMass F) else
+        massCost (cnfMass F) + branchCharge vs (restrictCNF v false F) +
+          (if branchSAT vs (restrictCNF v false F) then 0
+           else branchCharge vs (restrictCNF v true F))
+
+theorem branch_charge_le_visits (vs : List Nat) (F : List (RClause Nat)) :
+    branchCharge vs F ≤ branchVisits vs F * massCost (cnfMass F) := by
+  induction vs generalizing F with
+  | nil => simp [branchCharge, branchVisits]
+  | cons v vs ih =>
+    have h0 := (ih (restrictCNF v false F)).trans
+      (Nat.mul_le_mul_left _ (mass_cost_mono (restrict_mass_le v false F)))
+    have h1 := (ih (restrictCNF v true F)).trans
+      (Nat.mul_le_mul_left _ (mass_cost_mono (restrict_mass_le v true F)))
+    by_cases he : [] ∈ F
+    · simp [branchCharge, branchVisits, he]
+    · by_cases hz : F.isEmpty = true
+      · simp [branchCharge, branchVisits, he, hz]
+      · by_cases hb : branchSAT vs (restrictCNF v false F) = true
+        · simp only [branchCharge, branchVisits, if_neg he, if_neg hz,
+            if_pos hb, Nat.add_zero, Nat.add_mul, Nat.one_mul]
+          exact Nat.add_le_add_left h0 _
+        · simp only [branchCharge, branchVisits, if_neg he, if_neg hz,
+            if_neg hb, Nat.add_mul, Nat.one_mul]
+          exact Nat.add_le_add (Nat.add_le_add_left h0 _) h1
+
+theorem branch_visits_bound (vs : List Nat) (F : List (RClause Nat)) :
+    branchVisits vs F ≤ treeNodes vs.length := by
+  induction vs generalizing F with
+  | nil => simp [branchVisits, treeNodes]
+  | cons v vs ih =>
+    have h0 := ih (restrictCNF v false F)
+    have h1 := ih (restrictCNF v true F)
+    by_cases he : [] ∈ F
+    · simp only [branchVisits, if_pos he, List.length_cons, treeNodes]
+      omega
+    · by_cases hz : F.isEmpty = true
+      · simp only [branchVisits, if_neg he, if_pos hz, List.length_cons, treeNodes]
+        omega
+      · by_cases hb : branchSAT vs (restrictCNF v false F) = true
+        · simp only [branchVisits, if_neg he, if_neg hz, if_pos hb,
+            List.length_cons, treeNodes, Nat.add_zero]
+          omega
+        · simp only [branchVisits, if_neg he, if_neg hz, if_neg hb,
+            List.length_cons, treeNodes]
+          omega
+
+/-- Explicit exponential family for the current depth-first solver:
+n tautological clauses, then two contradictory unit clauses on variable 0.
+The tautologies are not removed by branchSAT before it visits their variables. -/
+def branchHard : Nat → List (RClause Nat)
+  | 0 => [[(0,true)],[(0,false)]]
+  | n+1 => [(n+1,true),(n+1,false)] :: branchHard n
+
+def hardOrder : Nat → List Nat
+  | 0 => [0]
+  | n+1 => (n+1) :: hardOrder n
+
+theorem branch_hard_bound (n : Nat) : boundedCNF (n+1) (branchHard n) := by
+  induction n with
+  | zero =>
+    intro c hc l hl
+    simp [branchHard] at hc
+    rcases hc with rfl | rfl <;> simp at hl <;> subst l <;> decide
+  | succ n ih =>
+    intro c hc l hl
+    rcases List.mem_cons.mp hc with rfl | hc
+    · simp at hl
+      rcases hl with rfl | rfl <;> omega
+    · have h := ih c hc l hl
+      omega
+
+theorem branch_hard_nonempty (n : Nat) :
+    (branchHard n).isEmpty = false ∧ [] ∉ branchHard n := by
+  induction n with
+  | zero => decide
+  | succ n ih =>
+    constructor
+    · rfl
+    · simpa [branchHard] using ih.2
+
+theorem restrict_absent_identity (v : Nat) (b : Bool) (F : List (RClause Nat))
+    (h : boundedCNF v F) : restrictCNF v b F = F := by
+  induction F with
+  | nil => rfl
+  | cons c cs ih =>
+    have hne : ∀ l ∈ c, l.1 ≠ v := by
+      intro l hl he
+      have hh := h c (by simp) l hl
+      omega
+    have hm : (v,b) ∉ c := by
+      intro hm
+      exact hne (v,b) hm rfl
+    have hc : dropPivot v c = c := by
+      unfold dropPivot
+      apply List.filter_eq_self.mpr
+      intro l hl
+      simp [hne l hl]
+    have ht : boundedCNF v cs := by
+      intro d hd l hl
+      exact h d (by simp [hd]) l hl
+    have he : restrictCNF v b (c::cs) = dropPivot v c :: restrictCNF v b cs := by
+      simp [restrictCNF, hm]
+    rw [he, hc, ih ht]
+
+theorem branch_hard_step (n : Nat) (b : Bool) :
+    restrictCNF (n+1) b (branchHard (n+1)) = branchHard n := by
+  have hm : (n+1,b) ∈ ([(n+1,true),(n+1,false)] : RClause Nat) := by
+    cases b <;> simp
+  have he : restrictCNF (n+1) b (branchHard (n+1)) =
+      restrictCNF (n+1) b (branchHard n) := by
+    simp [branchHard, restrictCNF, hm]
+  rw [he, restrict_absent_identity _ _ _ (branch_hard_bound n)]
+
+theorem branch_hard_rejects (n : Nat) :
+    branchSAT (hardOrder n) (branchHard n) = false := by
+  induction n with
+  | zero => decide
+  | succ n ih =>
+    rw [hardOrder, branchSAT, if_neg (branch_hard_nonempty (n+1)).2]
+    simp only [(branch_hard_nonempty (n+1)).1, Bool.false_eq_true, if_false,
+      branch_hard_step, ih, Bool.false_or]
+
+theorem branch_hard_visits (n : Nat) :
+    branchVisits (hardOrder n) (branchHard n) = 2^(n+2)-1 := by
+  induction n with
+  | zero => decide
+  | succ n ih =>
+    rw [hardOrder, branchVisits, if_neg (branch_hard_nonempty (n+1)).2]
+    simp only [(branch_hard_nonempty (n+1)).1, Bool.false_eq_true, if_false,
+      branch_hard_step, branch_hard_rejects, Nat.add_zero, ih]
+    have hp : 0 < 2^(n+2) := by positivity
+    rw [show n+1+2 = (n+2)+1 by omega, pow_succ]
+    omega
+
+theorem branch_hard_mass (n : Nat) : cnfMass (branchHard n) = 3*n+4 := by
+  induction n with
+  | zero => decide
+  | succ n ih =>
+    change 3 + cnfMass (branchHard n) = 3*(n+1)+4
+    omega
+
+/-- Conditional cost-model connection; a polynomial visit bound would suffice.
+No such bound is assumed to hold on all CNFs. -/
+theorem branch_total_conditional (F : List (RClause Nat)) (B : Nat)
+    (h : branchVisits (dpVariables F) F ≤ B) :
+    branchCharge (dpVariables F) F ≤ B * massCost (cnfMass F) :=
+  (branch_charge_le_visits _ _).trans (Nat.mul_le_mul_right _ h)
+
+#print axioms branch_charge_le_visits
+#print axioms branch_visits_bound
+#print axioms branch_hard_bound
+#print axioms branch_hard_nonempty
+#print axioms restrict_absent_identity
+#print axioms branch_hard_step
+#print axioms branch_hard_rejects
+#print axioms branch_hard_visits
+#print axioms branch_hard_mass
+#print axioms branch_total_conditional
 
 /-! Concrete preprocessing machine for the known inclusion P ⊆ NP.
 It removes the first component's outer delimiter and discards the second
