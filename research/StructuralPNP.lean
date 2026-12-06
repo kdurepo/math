@@ -1254,7 +1254,7 @@ theorem dense_peak_lower (n : Nat) :
 It removes the first component's outer delimiter and discards the second
 component. It does not assume general polynomial-time machine composition. -/
 
-private def prefixMachine : Turing.FinTM2 where
+private abbrev prefixMachine : Turing.FinTM2 where
   K := Bool
   k₀ := false
   k₁ := false
@@ -1280,7 +1280,7 @@ private def prefixMachine : Turing.FinTM2 where
           (.load (fun _ => none) (.goto (fun _ => 2))))
         (.load (fun _ => none) .halt))
 
-private def prefixCfg (l : Option (Fin 3)) (inp tmp : List Bool) :
+private abbrev prefixCfg (l : Option (Fin 3)) (inp tmp : List Bool) :
     prefixMachine.Cfg :=
   ⟨l, none, fun k => if (show Bool from k) = true then tmp else inp⟩
 
@@ -1298,32 +1298,68 @@ noncomputable def prefixProjectionCertificate :
       step (prefixCfg (some 0) (true::b::rest) tmp) =
         some (prefixCfg (some 0) rest (b::tmp)) := by
     apply congrArg some
-    congr 1 <;> (funext k; change Bool at k; cases k <;> rfl)
+    first
+    | rfl
+    | (simp [step, Turing.FinTM2.step, prefixMachine, prefixCfg, Turing.TM2.step,
+        Turing.TM2.stepAux, Function.update] <;>
+        congr 1 <;> (funext k; cases k <;> rfl))
+    | (apply Turing.TM2.Cfg.ext <;>
+        first | rfl | (funext k; change Bool at k; cases k <;> rfl))
   have readEnd (rest tmp : List Bool) :
       step (prefixCfg (some 0) (false::rest) tmp) =
         some (prefixCfg (some 1) rest tmp) := by
     apply congrArg some
-    congr 1 <;> (funext k; change Bool at k; cases k <;> rfl)
+    first
+    | rfl
+    | (simp [step, Turing.FinTM2.step, prefixMachine, prefixCfg, Turing.TM2.step,
+        Turing.TM2.stepAux, Function.update] <;>
+        congr 1 <;> (funext k; cases k <;> rfl))
+    | (apply Turing.TM2.Cfg.ext <;>
+        first | rfl | (funext k; change Bool at k; cases k <;> rfl))
   have discardStep (b : Bool) (rest tmp : List Bool) :
       step (prefixCfg (some 1) (b::rest) tmp) =
         some (prefixCfg (some 1) rest tmp) := by
     apply congrArg some
-    congr 1 <;> (funext k; change Bool at k; cases k <;> rfl)
+    first
+    | rfl
+    | (simp [step, Turing.FinTM2.step, prefixMachine, prefixCfg, Turing.TM2.step,
+        Turing.TM2.stepAux, Function.update] <;>
+        congr 1 <;> (funext k; cases k <;> rfl))
+    | (apply Turing.TM2.Cfg.ext <;>
+        first | rfl | (funext k; change Bool at k; cases k <;> rfl))
   have discardEnd (tmp : List Bool) :
       step (prefixCfg (some 1) [] tmp) =
         some (prefixCfg (some 2) [] tmp) := by
     apply congrArg some
-    congr 1 <;> (funext k; change Bool at k; cases k <;> rfl)
+    first
+    | rfl
+    | (simp [step, Turing.FinTM2.step, prefixMachine, prefixCfg, Turing.TM2.step,
+        Turing.TM2.stepAux, Function.update] <;>
+        congr 1 <;> (funext k; cases k <;> rfl))
+    | (apply Turing.TM2.Cfg.ext <;>
+        first | rfl | (funext k; change Bool at k; cases k <;> rfl))
   have restoreStep (b : Bool) (rest inp : List Bool) :
       step (prefixCfg (some 2) inp (b::rest)) =
         some (prefixCfg (some 2) (b::inp) rest) := by
     apply congrArg some
-    congr 1 <;> (funext k; change Bool at k; cases k <;> rfl)
+    first
+    | rfl
+    | (simp [step, Turing.FinTM2.step, prefixMachine, prefixCfg, Turing.TM2.step,
+        Turing.TM2.stepAux, Function.update] <;>
+        congr 1 <;> (funext k; cases k <;> rfl))
+    | (apply Turing.TM2.Cfg.ext <;>
+        first | rfl | (funext k; change Bool at k; cases k <;> rfl))
   have restoreEnd (inp : List Bool) :
       step (prefixCfg (some 2) inp []) =
         some (prefixCfg none inp []) := by
     apply congrArg some
-    congr 1 <;> (funext k; change Bool at k; cases k <;> rfl)
+    first
+    | rfl
+    | (simp [step, Turing.FinTM2.step, prefixMachine, prefixCfg, Turing.TM2.step,
+        Turing.TM2.stepAux, Function.update] <;>
+        congr 1 <;> (funext k; cases k <;> rfl))
+    | (apply Turing.TM2.Cfg.ext <;>
+        first | rfl | (funext k; change Bool at k; cases k <;> rfl))
   have reading (xs rest tmp : List Bool) :
       StateTransition.EvalsToInTime step
         (prefixCfg (some 0) (BitstringEncoding.delimit xs ++ rest) tmp)
@@ -1378,7 +1414,7 @@ noncomputable def prefixProjectionCertificate :
     (Turing.initList prefixMachine (List.map id (BitstringEncoding.delimit xs ++ rest)))
     (some (Turing.haltList prefixMachine (List.map id xs)))
     ((Polynomial.X + 2 : Polynomial Nat).eval (BitstringEncoding.delimit xs ++ rest).length)
-  simp only [List.map_id, initial, final]
+  rw [List.map_id, List.map_id, initial, final]
   have hr : StateTransition.EvalsToInTime step
       (prefixCfg (some 0) (BitstringEncoding.delimit xs ++ rest) [])
       (some (prefixCfg (some 1) rest xs.reverse)) (xs.length+1) := by
@@ -1397,6 +1433,14 @@ noncomputable def prefixProjectionCertificate :
   exact h
 
 #print axioms prefixProjectionCertificate
+
+/-- The certified prefix machine supplies the missing projection operation,
+without assuming closure under general machine composition. -/
+theorem prefix_projection_polytime :
+    IsPolyTime (Prod.fst : List Bool × List Bool → List Bool) :=
+  ⟨prefixProjectionCertificate⟩
+
+#print axioms prefix_projection_polytime
 
 /-! Goal-directed backward reasoning, not proof by contradiction.
 This is a diagnostic of the actual final goal. It does not add a theorem or
