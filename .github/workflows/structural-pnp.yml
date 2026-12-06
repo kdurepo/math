@@ -56,7 +56,7 @@ jobs:
           import re, sys
           from pathlib import Path
           lines = Path(sys.argv[1]).read_text().splitlines()
-          names = ["count_split","count_pos","np_subset_p","conditional_collapse","count_exact","table_correct","table_decision","cells_exact","treeNodes_exact","universal_iff","equality_cnf_iff","equality_count","fixed_order_state_lower","fixed_order_cnf_lower","fixed_order_cells_lower","independent_count","free_block_count","independent_weighted","separator_weighted","eliminate_weighted"]
+          names = ["count_split","count_pos","np_subset_p","conditional_collapse","count_exact","table_correct","table_decision","cells_exact","treeNodes_exact","universal_iff","equality_cnf_iff","equality_count","fixed_order_state_lower","fixed_order_cnf_lower","fixed_order_cells_lower","independent_count","free_block_count","independent_weighted","separator_weighted","eliminate_weighted","bounded_count_congr","count_le_tree","zero_certificate_full","oracle_zero_query_lower"]
           allowed = {"propext", "Classical.choice", "Quot.sound"}
           assert not any("sorryAx" in line for line in lines), "sorryAx found"
           for name in names:
