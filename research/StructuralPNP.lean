@@ -892,4 +892,134 @@ theorem eliminate_cnf_size (v : Nat) (F : List (RClause Nat)) :
 #print axioms general_unsat_correct
 #print axioms eliminate_cnf_size
 
+/-! ## End-to-end execution cost of the existing solver
+
+Unit-cost list-operation accounting model. The clause and literal visits,
+materialized output slots, and left-hand append copies are charged.
+This is not a claim of an exact CPU time or a TM2 polynomial-time theorem.
+Numeric variable indices must also be charged by their encoded bit lengths
+when translating this model to a bit-cost machine. -/
+
+def cnfMass (F : List (RClause Nat)) : Nat :=
+  (F.map (fun c => c.length + 1)).sum
+
+def eliminationWork (v : Nat) (F : List (RClause Nat)) : Nat :=
+  let P := restrictCNF v false F
+  let N := restrictCNF v true F
+  1 + 4 * cnfMass F + (P.length + 1) * (N.length + 1) +
+    N.length * cnfMass P
+
+/-- Accumulate the work of every elimination in the actual recursion. -/
+def solveWork : Nat → List (RClause Nat) → Nat
+  | 0, _ => 1
+  | n+1, F => eliminationWork n F + solveWork n (eliminateCNF n F)
+
+/-- Include the initial scan computing the variable-index bound. -/
+def totalSATWork (F : List (RClause Nat)) : Nat :=
+  1 + cnfMass F + solveWork (formulaBound F) F
+
+theorem restrict_length_le (v : Nat) (b : Bool) (F : List (RClause Nat)) :
+    (restrictCNF v b F).length ≤ F.length := by
+  simp only [restrictCNF, List.length_map]
+  exact List.length_filter_le _ _
+
+theorem elimination_length_le_square (v : Nat) (F : List (RClause Nat)) :
+    (eliminateCNF v F).length ≤ F.length * F.length := by
+  rw [eliminate_cnf_size]
+  exact Nat.mul_le_mul (restrict_length_le v false F) (restrict_length_le v true F)
+
+theorem elimination_work_ge_output (v : Nat) (F : List (RClause Nat)) :
+    (eliminateCNF v F).length ≤ eliminationWork v F := by
+  rw [eliminate_cnf_size]
+  unfold eliminationWork
+  simp only [Nat.add_mul, Nat.mul_add, Nat.mul_one, Nat.one_mul]
+  omega
+
+theorem solve_work_ge_steps (n : Nat) (F : List (RClause Nat)) :
+    n + 1 ≤ solveWork n F := by
+  induction n generalizing F with
+  | zero => simp [solveWork]
+  | succ n ih =>
+    have h := ih (eliminateCNF n F)
+    simp only [solveWork, eliminationWork]
+    omega
+
+def peakEliminationWork : Nat → List (RClause Nat) → Nat
+  | 0, _ => 0
+  | n+1, F => max (eliminationWork n F)
+      (peakEliminationWork n (eliminateCNF n F))
+
+/-- Entire loop cost is at most number of iterations times peak step work,
+    plus the final empty-list check. No promise on the peak is assumed. -/
+theorem solve_work_le_peak (n : Nat) (F : List (RClause Nat)) :
+    solveWork n F ≤ 1 + n * peakEliminationWork n F := by
+  induction n generalizing F with
+  | zero => simp [solveWork]
+  | succ n ih =>
+    let G := eliminateCNF n F
+    let A := eliminationWork n F
+    let B := peakEliminationWork n G
+    have h := ih G
+    have hmul : n * B ≤ n * max A B :=
+      Nat.mul_le_mul_left n (Nat.le_max_right A B)
+    have hmax : A ≤ max A B := Nat.le_max_left A B
+    change A + solveWork n G ≤ 1 + (n+1) * max A B
+    rw [Nat.succ_mul]
+    omega
+
+theorem total_work_le_peak (F : List (RClause Nat)) :
+    totalSATWork F ≤ 2 + cnfMass F +
+      formulaBound F * peakEliminationWork (formulaBound F) F := by
+  have h := solve_work_le_peak (formulaBound F) F
+  unfold totalSATWork
+  omega
+
+/-- The original implementation loops over numeric indices, even if absent.
+    A single literal with a large binary-encoded index exposes this cost. -/
+theorem singleton_index_work_lower (v : Nat) :
+    v + 2 ≤ totalSATWork [[(v,true)]] := by
+  have h := solve_work_ge_steps (formulaBound [[(v,true)]]) [[(v,true)]]
+  have hb : formulaBound [[(v,true)]] = v+1 := by
+    simp [formulaBound, clauseBound]
+  rw [hb] at h
+  unfold totalSATWork
+  rw [hb]
+  omega
+
+theorem binary_index_work_lower (k : Nat) :
+    2 ^ k + 2 ≤ totalSATWork [[(2^k,true)]] :=
+  singleton_index_work_lower (2^k)
+
+/-- Materialized residual CNF after all scheduled eliminations. -/
+def finalResidual : Nat → List (RClause Nat) → List (RClause Nat)
+  | 0, F => F
+  | n+1, F => finalResidual n (eliminateCNF n F)
+
+theorem final_residual_size_upper (n : Nat) (F : List (RClause Nat)) :
+    (finalResidual n F).length ≤ F.length ^ (2^n) := by
+  induction n generalizing F with
+  | zero => simp [finalResidual]
+  | succ n ih =>
+    calc
+      (finalResidual (n+1) F).length =
+          (finalResidual n (eliminateCNF n F)).length := rfl
+      _ ≤ (eliminateCNF n F).length ^ (2^n) := ih _
+      _ ≤ (F.length * F.length) ^ (2^n) :=
+        Nat.pow_le_pow_left (elimination_length_le_square n F) _
+      _ = (F.length ^ 2) ^ (2^n) := by rw [pow_two]
+      _ = F.length ^ (2^(n+1)) := by
+        rw [← pow_mul, pow_succ]
+        congr 1
+        omega
+
+#print axioms restrict_length_le
+#print axioms elimination_length_le_square
+#print axioms elimination_work_ge_output
+#print axioms solve_work_ge_steps
+#print axioms solve_work_le_peak
+#print axioms total_work_le_peak
+#print axioms singleton_index_work_lower
+#print axioms binary_index_work_lower
+#print axioms final_residual_size_upper
+
 end StructuralPNP
