@@ -1282,7 +1282,7 @@ private def prefixMachine : Turing.FinTM2 where
 
 private def prefixCfg (l : Option (Fin 3)) (inp tmp : List Bool) :
     prefixMachine.Cfg :=
-  ⟨l, none, fun k => if k then tmp else inp⟩
+  ⟨l, none, fun k => if (show Bool from k) = true then tmp else inp⟩
 
 /-- A concrete certificate for the preprocessing map, including the running time.
 The polynomial is the encoded input length plus two. -/
@@ -1298,44 +1298,32 @@ noncomputable def prefixProjectionCertificate :
       step (prefixCfg (some 0) (true::b::rest) tmp) =
         some (prefixCfg (some 0) rest (b::tmp)) := by
     apply congrArg some
-    congr 1
-    funext k
-    cases k <;> rfl
+    congr 1 <;> (funext k; change Bool at k; cases k <;> rfl)
   have readEnd (rest tmp : List Bool) :
       step (prefixCfg (some 0) (false::rest) tmp) =
         some (prefixCfg (some 1) rest tmp) := by
     apply congrArg some
-    congr 1
-    funext k
-    cases k <;> rfl
+    congr 1 <;> (funext k; change Bool at k; cases k <;> rfl)
   have discardStep (b : Bool) (rest tmp : List Bool) :
       step (prefixCfg (some 1) (b::rest) tmp) =
         some (prefixCfg (some 1) rest tmp) := by
     apply congrArg some
-    congr 1
-    funext k
-    cases k <;> rfl
+    congr 1 <;> (funext k; change Bool at k; cases k <;> rfl)
   have discardEnd (tmp : List Bool) :
       step (prefixCfg (some 1) [] tmp) =
         some (prefixCfg (some 2) [] tmp) := by
     apply congrArg some
-    congr 1
-    funext k
-    cases k <;> rfl
+    congr 1 <;> (funext k; change Bool at k; cases k <;> rfl)
   have restoreStep (b : Bool) (rest inp : List Bool) :
       step (prefixCfg (some 2) inp (b::rest)) =
         some (prefixCfg (some 2) (b::inp) rest) := by
     apply congrArg some
-    congr 1
-    funext k
-    cases k <;> rfl
+    congr 1 <;> (funext k; change Bool at k; cases k <;> rfl)
   have restoreEnd (inp : List Bool) :
       step (prefixCfg (some 2) inp []) =
         some (prefixCfg none inp []) := by
     apply congrArg some
-    congr 1
-    funext k
-    cases k <;> rfl
+    congr 1 <;> (funext k; change Bool at k; cases k <;> rfl)
   have reading (xs rest tmp : List Bool) :
       StateTransition.EvalsToInTime step
         (prefixCfg (some 0) (BitstringEncoding.delimit xs ++ rest) tmp)
@@ -1371,16 +1359,17 @@ noncomputable def prefixProjectionCertificate :
       simpa [List.reverse_cons, List.append_assoc, Nat.add_assoc] using h
   have initial (xs : List Bool) :
       Turing.initList prefixMachine xs = prefixCfg (some 0) xs [] := by
-    congr 1
-    funext k
-    cases k <;> rfl
+    unfold Turing.initList prefixCfg
+    congr 1 <;> (funext k; change Bool at k; cases k <;> rfl)
   have final (xs : List Bool) :
       Turing.haltList prefixMachine xs = prefixCfg none xs [] := by
-    congr 1
-    funext k
-    cases k <;> rfl
-  refine { tm := prefixMachine, inputAlphabet := Equiv.refl Bool,
-    outputAlphabet := Equiv.refl Bool, time := Polynomial.X + 2,
+    unfold Turing.haltList prefixCfg
+    congr 1 <;> (funext k; change Bool at k; cases k <;> rfl)
+  refine {
+    tm := prefixMachine
+    inputAlphabet := Equiv.refl Bool
+    outputAlphabet := Equiv.refl Bool
+    time := Polynomial.X + 2
     outputsFun := ?_ }
   intro a
   let xs := BitstringEncoding.bitEncode a.1
@@ -1400,8 +1389,12 @@ noncomputable def prefixProjectionCertificate :
     simpa using restoring xs.reverse []
   have h := StateTransition.EvalsToInTime.trans _ _ _ _ _ _
     (StateTransition.EvalsToInTime.trans _ _ _ _ _ _ hr (discarding rest xs.reverse)) hf
-  convert h using 1
-  simp [BitstringEncoding.length_delimit] <;> omega
+  have ht :
+      (Polynomial.X + 2 : Polynomial Nat).eval (BitstringEncoding.delimit xs ++ rest).length =
+        (xs.length+1) + ((rest.length+1) + (xs.length+1)) := by
+    simp [BitstringEncoding.length_delimit] <;> omega
+  rw [ht]
+  exact h
 
 #print axioms prefixProjectionCertificate
 
