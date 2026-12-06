@@ -1,0 +1,62 @@
+name: Structural P versus NP research
+on:
+  push:
+    branches: [research/p-vs-np]
+    paths:
+      - 'research/StructuralPNP.lean'
+      - '.github/workflows/structural-pnp.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      FC_PIN: 9097e2f90e66d2f6244209cb1c07f7120d17ec53
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Restore pinned Lean and Mathlib
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.elan
+            ${{ runner.temp }}/formal-conjectures
+          key: structural-pnp-v1-${{ runner.os }}-${{ env.FC_PIN }}
+      - name: Prepare exact upstream computational model
+        shell: bash
+        run: |
+          set -euo pipefail
+          FC="$RUNNER_TEMP/formal-conjectures"
+          if [ ! -d "$FC/.git" ]; then
+            git init "$FC"
+            git -C "$FC" remote add origin https://github.com/google-deepmind/formal-conjectures.git
+            git -C "$FC" fetch --depth 1 origin "$FC_PIN"
+            git -C "$FC" checkout --detach FETCH_HEAD
+          fi
+          test "$(git -C "$FC" rev-parse HEAD)" = "$FC_PIN"
+          if [ ! -x "$HOME/.elan/bin/lean" ]; then
+            curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+            bash "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+          fi
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.elan/bin:$PATH"
+          cd "$FC"
+          lake exe cache get
+          lake build FormalConjecturesForMathlib.Computability.Complexity
+      - name: Verify conditional bridge and audit axioms
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/formal-conjectures"
+          lake env lean "$GITHUB_WORKSPACE/research/StructuralPNP.lean" | tee "$RUNNER_TEMP/pnp-audit.txt"
+          python3 -c 'import re,sys; s=open(sys.argv[1]).read(); assert "sorryAx" not in s; names=["count_split","count_pos","np_subset_p","conditional_collapse"]; allowed={"propext","Classical.choice","Quot.sound"}; lines=s.splitlines(); assert all(any(n in l and ("does not depend on any axioms" in l or ("depends on axioms:" in l and set(re.findall(r"[A-Za-z_.]+",l.split("depends on axioms:",1)[1])) <= allowed)) for l in lines) for n in names)' "$RUNNER_TEMP/pnp-audit.txt"
+      - name: Save proof audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: structural-pnp-audit
+          path: ${{ runner.temp }}/pnp-audit.txt
+          if-no-files-found: warn
