@@ -959,13 +959,18 @@ theorem solve_work_le_peak (n : Nat) (F : List (RClause Nat)) :
     let G := eliminateCNF n F
     let A := eliminationWork n F
     let B := peakEliminationWork n G
-    have h := ih G
+    have h : solveWork n G ≤ 1 + n * B := ih G
     have hmul : n * B ≤ n * max A B :=
       Nat.mul_le_mul_left n (Nat.le_max_right A B)
     have hmax : A ≤ max A B := Nat.le_max_left A B
     change A + solveWork n G ≤ 1 + (n+1) * max A B
-    rw [Nat.succ_mul]
-    omega
+    calc
+      A + solveWork n G ≤ A + (1 + n * B) := Nat.add_le_add_left h A
+      _ ≤ max A B + (1 + n * max A B) :=
+        Nat.add_le_add hmax (Nat.add_le_add_left hmul 1)
+      _ = 1 + (n+1) * max A B := by
+        rw [Nat.succ_mul]
+        ac_rfl
 
 theorem total_work_le_peak (F : List (RClause Nat)) :
     totalSATWork F ≤ 2 + cnfMass F +
