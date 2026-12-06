@@ -135,7 +135,8 @@ theorem table_correct {k : Nat} (step : Fin k → Bool → Fin k)
     (out : Fin k → Bool) (n : Nat) (s : Fin k) :
     (table step out n)[s.val] = count n (accepts step out s) := by
   induction n generalizing s with
-  | zero => simp [table, count, accepts]
+  | zero =>
+    cases hs : out s <;> simp [table, count, accepts, hs]
   | succ n ih =>
     simp only [table, Vector.getElem_ofFn, count]
     change (if out s then 1 else 0) +
