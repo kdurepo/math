@@ -418,4 +418,108 @@ theorem oracle_zero_query_lower (m : Nat) (Q : Finset (Fin m → Bool))
 #print axioms zero_certificate_full
 #print axioms oracle_zero_query_lower
 
+/-- A clause is a disjunction of signed variables. -/
+abbrev RClause (V : Type) := List (V × Bool)
+
+def clauseHolds {V : Type} (a : V → Bool) (c : RClause V) : Prop :=
+  ∃ l ∈ c, a l.1 = l.2
+
+def cnfHolds {V : Type} (a : V → Bool) (F : List (RClause V)) : Prop :=
+  ∀ c ∈ F, clauseHolds a c
+
+theorem clause_append_iff {V : Type} (a : V → Bool) (c d : RClause V) :
+    clauseHolds a (c ++ d) ↔ clauseHolds a c ∨ clauseHolds a d := by
+  constructor
+  · rintro ⟨l, hl, hv⟩
+    rcases List.mem_append.mp hl with hc | hd
+    · exact Or.inl ⟨l, hc, hv⟩
+    · exact Or.inr ⟨l, hd, hv⟩
+  · rintro (⟨l, hl, hv⟩ | ⟨l, hl, hv⟩)
+    · exact ⟨l, List.mem_append.mpr (Or.inl hl), hv⟩
+    · exact ⟨l, List.mem_append.mpr (Or.inr hl), hv⟩
+
+/-- Davis–Putnam elimination: keep neutral clauses and resolve opposite pivot signs.
+    F, P, N contain the neutral clauses and the positive/negative pivot tails. -/
+def resolveBlocks {V : Type} (F P N : List (RClause V)) : List (RClause V) :=
+  F ++ P.flatMap (fun p => N.map (fun n => p ++ n))
+
+theorem resolve_blocks_correct {V : Type} (a : V → Bool)
+    (F P N : List (RClause V)) :
+    cnfHolds a (resolveBlocks F P N) ↔
+      ∃ b : Bool, cnfHolds a F ∧
+        (∀ c ∈ P, b = true ∨ clauseHolds a c) ∧
+        (∀ c ∈ N, b = false ∨ clauseHolds a c) := by
+  classical
+  constructor
+  · intro h
+    have hf : cnfHolds a F := by
+      intro c hc
+      exact h c (List.mem_append.mpr (Or.inl hc))
+    by_cases hp : cnfHolds a P
+    · exact ⟨false, hf, fun c hc => Or.inr (hp c hc), fun _ _ => Or.inl rfl⟩
+    · have hn : cnfHolds a N := by
+        intro n hn
+        by_contra hnot
+        apply hp
+        intro p hp'
+        have hm : p ++ n ∈ resolveBlocks F P N := by
+          apply List.mem_append.mpr
+          right
+          apply List.mem_flatMap.mpr
+          exact ⟨p, hp', List.mem_map.mpr ⟨n, hn, rfl⟩⟩
+        rcases (clause_append_iff a p n).mp (h _ hm) with hs | hs
+        · exact hs
+        · exact False.elim (hnot hs)
+      exact ⟨true, hf, fun _ _ => Or.inl rfl, fun c hc => Or.inr (hn c hc)⟩
+  · rintro ⟨b, hf, hp, hn⟩ c hc
+    rcases List.mem_append.mp hc with hc | hc
+    · exact hf c hc
+    · obtain ⟨p, hp', hc⟩ := List.mem_flatMap.mp hc
+      obtain ⟨n, hn', rfl⟩ := List.mem_map.mp hc
+      apply (clause_append_iff a p n).mpr
+      cases b with
+      | false =>
+        rcases hp p hp' with hb | hb
+        · contradiction
+        · exact Or.inl hb
+      | true =>
+        rcases hn n hn' with hb | hb
+        · contradiction
+        · exact Or.inr hb
+
+/-- A single elimination generates one resolvent for each opposite-sign pair.
+    This is a clause-count bound, not a bound on the full repeated algorithm. -/
+theorem cross_clause_length {V : Type} (P N : List (RClause V)) :
+    (P.flatMap (fun p => N.map (fun n => p ++ n))).length =
+      P.length * N.length := by
+  induction P with
+  | nil => simp
+  | cons p P ih =>
+    simp only [List.flatMap_cons, List.length_append, List.length_map,
+      List.length_cons, ih, Nat.succ_mul]
+    omega
+
+theorem resolve_blocks_size {V : Type} (F P N : List (RClause V)) :
+    (resolveBlocks F P N).length = F.length + P.length * N.length := by
+  simp only [resolveBlocks, List.length_append, cross_clause_length]
+
+/-- Satisfiability after existentially eliminating the pivot. -/
+theorem resolve_blocks_sat {V : Type} (F P N : List (RClause V)) :
+    (∃ a : V → Bool, cnfHolds a (resolveBlocks F P N)) ↔
+      ∃ (a : V → Bool) (b : Bool), cnfHolds a F ∧
+        (∀ c ∈ P, b = true ∨ clauseHolds a c) ∧
+        (∀ c ∈ N, b = false ∨ clauseHolds a c) := by
+  constructor
+  · rintro ⟨a, ha⟩
+    obtain ⟨b, hb⟩ := (resolve_blocks_correct a F P N).mp ha
+    exact ⟨a, b, hb⟩
+  · rintro ⟨a, b, hb⟩
+    exact ⟨a, (resolve_blocks_correct a F P N).mpr ⟨b, hb⟩⟩
+
+#print axioms clause_append_iff
+#print axioms resolve_blocks_correct
+#print axioms cross_clause_length
+#print axioms resolve_blocks_size
+#print axioms resolve_blocks_sat
+
 end StructuralPNP
