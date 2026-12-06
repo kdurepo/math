@@ -100,6 +100,101 @@ theorem np_subset_p (h : UniversalPolyDecision) : NP ⊆ P := by
 theorem conditional_collapse (hPN : P ⊆ NP) (h : UniversalPolyDecision) :
     P = NP := le_antisymm hPN (np_subset_p h)
 
+/-- Complete bounded witness enumeration, used only as a specification. -/
+def words : Nat → List (List Bool)
+  | 0 => [[]]
+  | n + 1 => [] :: ((words n).map (fun w => false :: w) ++
+                    (words n).map (fun w => true :: w))
+
+theorem count_exact (n : Nat) (R : List Bool → Bool) :
+    count n R = (words n).countP R := by
+  induction n generalizing R with
+  | zero => simp [count, words]
+  | succ n ih =>
+    simp only [count, words, List.countP_cons, List.countP_append,
+      List.countP_map, Function.comp_def]
+    rw [ih, ih]
+    omega
+
+/-- A finite residual-state machine: equal states share all suffix computations. -/
+def accepts {k : Nat} (step : Fin k → Bool → Fin k)
+    (out : Fin k → Bool) (s : Fin k) (w : List Bool) : Bool :=
+  out (w.foldl step s)
+
+/-- Materialized dynamic programming table; each layer is built once. -/
+def table {k : Nat} (step : Fin k → Bool → Fin k)
+    (out : Fin k → Bool) : Nat → Vector Nat k
+  | 0 => Vector.ofFn (fun s => if out s then 1 else 0)
+  | n + 1 =>
+    let prev := table step out n
+    Vector.ofFn (fun s =>
+      (if out s then 1 else 0) +
+      prev[(step s false).val] + prev[(step s true).val])
+
+theorem table_correct {k : Nat} (step : Fin k → Bool → Fin k)
+    (out : Fin k → Bool) (n : Nat) (s : Fin k) :
+    (table step out n)[s.val] = count n (accepts step out s) := by
+  induction n generalizing s with
+  | zero => simp [table, count, accepts]
+  | succ n ih =>
+    simp only [table, Vector.getElem_ofFn, count]
+    change (if out s then 1 else 0) +
+      (table step out n)[(step s false).val] +
+      (table step out n)[(step s true).val] =
+      (if out s then 1 else 0) +
+      count n (accepts step out (step s false)) +
+      count n (accepts step out (step s true))
+    rw [ih, ih]
+
+theorem table_decision {k : Nat} (step : Fin k → Bool → Fin k)
+    (out : Fin k → Bool) (n : Nat) (s : Fin k) :
+    0 < (table step out n)[s.val] ↔
+      ∃ w : List Bool, w.length ≤ n ∧ accepts step out s w = true := by
+  rw [table_correct, count_pos]
+
+/-- Number of table cells evaluated (not a Turing-machine time bound). -/
+def cells (k : Nat) : Nat → Nat
+  | 0 => k
+  | n + 1 => cells k n + k
+
+theorem cells_exact (k n : Nat) : cells k n = k * (n + 1) := by
+  induction n with
+  | zero => simp [cells]
+  | succ n ih => simp only [cells, ih, Nat.mul_succ]
+
+/-- Uncompressed enumeration evaluates one node for each bounded word. -/
+def treeNodes : Nat → Nat
+  | 0 => 1
+  | n + 1 => 1 + 2 * treeNodes n
+
+theorem treeNodes_exact (n : Nat) : treeNodes n + 1 = 2 ^ (n + 1) := by
+  induction n with
+  | zero => decide
+  | succ n ih =>
+    rw [treeNodes, pow_succ]
+    omega
+
+/-- The universal computational requirement is precisely NP contained in P. -/
+theorem universal_iff : UniversalPolyDecision ↔ NP ⊆ P := by
+  constructor
+  · exact np_subset_p
+  · intro h p R hp
+    let D : DecisionProblem := fun x =>
+      decide (0 < count (p.eval x.length) (fun w => R (x, w)))
+    have hD : D ∈ NP := by
+      refine ⟨p, R, hp, fun x => ?_⟩
+      change (decide (0 < count (p.eval x.length) (fun w => R (x, w))) = true) ↔
+        ∃ w : List Bool, w.length ≤ p.eval x.length ∧ R (x, w) = true
+      rw [decide_eq_true_eq, count_pos]
+    exact h hD
+
+#print axioms count_exact
+#print axioms table_correct
+#print axioms table_decision
+#print axioms cells_exact
+#print axioms treeNodes_exact
+#print axioms universal_iff
+
 #print axioms count_split
 #print axioms count_pos
 #print axioms np_subset_p
