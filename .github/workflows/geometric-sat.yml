@@ -1,0 +1,86 @@
+name: Geometric 0-1 SAT certificate
+on:
+  push:
+    branches: [research/p-vs-np]
+    paths:
+      - 'research/GeometricSAT.lean'
+      - 'research/geometric_sat.py'
+      - '.github/workflows/geometric-sat.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      FC_PIN: 9097e2f90e66d2f6244209cb1c07f7120d17ec53
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Execute Python algorithm against independent brute force
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 research/geometric_sat.py | tee "$RUNNER_TEMP/geometric-python.txt"
+      - name: Restore pinned Lean and Mathlib
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.elan
+            ${{ runner.temp }}/formal-conjectures
+          key: structural-pnp-v1-${{ runner.os }}-${{ env.FC_PIN }}
+      - name: Prepare original complexity model
+        shell: bash
+        run: |
+          set -euo pipefail
+          FC="$RUNNER_TEMP/formal-conjectures"
+          if [ ! -d "$FC/.git" ]; then
+            git init "$FC"
+            git -C "$FC" remote add origin https://github.com/google-deepmind/formal-conjectures.git
+            git -C "$FC" fetch --depth 1 origin "$FC_PIN"
+            git -C "$FC" checkout --detach FETCH_HEAD
+          fi
+          test "$(git -C "$FC" rev-parse HEAD)" = "$FC_PIN"
+          if [ ! -x "$HOME/.elan/bin/lean" ]; then
+            curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+            bash "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+          fi
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.elan/bin:$PATH"
+          cd "$FC"
+          lake exe cache get
+          lake build FormalConjecturesForMathlib.Computability.Complexity
+      - name: Verify integer geometry equivalence and direct certificate connection
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/formal-conjectures"
+          cat "$GITHUB_WORKSPACE/research/StructuralPNP.lean" "$GITHUB_WORKSPACE/research/StructuralReduction.lean" "$GITHUB_WORKSPACE/research/AdaptiveSAT.lean" "$GITHUB_WORKSPACE/research/GeometricSAT.lean" > "$RUNNER_TEMP/GeometricIntegrated.lean"
+          lake env lean "$RUNNER_TEMP/GeometricIntegrated.lean" 2>&1 | tee "$RUNNER_TEMP/geometric-audit.txt"
+          python3 - <<'PY'
+          import os,re
+          from pathlib import Path
+          s=(Path(os.environ["RUNNER_TEMP"])/"geometric-audit.txt").read_text()
+          names=["geo_score_nonnegative","geo_score_positive","geo_affine_score","geo_clause_iff","geo_cnf_iff","geo_face_exact","geo_split_exact","geo_adaptive_correct","geo_decider_transport","geo_certificate_from_adaptive","GEO_P_EQ_NP_FROM_CERTIFICATE"]
+          for n in names:
+              m=re.search(r"(?m)^'StructuralPNP\."+n+r"' (?:depends on axioms: \[([^\]]*)\]|does not depend on any axioms)$",s)
+              assert m,n
+              assert {x.strip() for x in (m.group(1) or "").split(",") if x.strip()} <= {"propext","Classical.choice","Quot.sound"},n
+              print("PASS",n)
+          assert "sorryAx" not in s
+          print("GEOMETRIC_EQUIVALENCE=VERIFIED")
+          print("UNCONDITIONAL_P_EQ_NP=UNPROVED")
+          with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as f:
+              f.write("Integer geometric equivalence and conditional P=NP transport checked. The uniform polynomial-time decision certificate is not established. Python implementation tested separately; its full implementation is not verified by Lean.\n")
+          PY
+      - name: Save evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: geometric-sat-audit
+          path: |
+            ${{ runner.temp }}/geometric-python.txt
+            ${{ runner.temp }}/geometric-audit.txt
+          if-no-files-found: warn
