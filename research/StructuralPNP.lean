@@ -2326,8 +2326,9 @@ private theorem prefix_sim_update_old (M : Turing.FinTM2)
   | inr j =>
     by_cases h : j = k
     · subst j
-      rw [Function.update_self, Function.update_self]
-      rfl
+      rw [Function.update_self]
+      change v = Function.update T k v k
+      rw [Function.update_self]
     · simp [prefixSimStacks, Function.update, h] <;> rfl
 
 private theorem prefix_sim_update_input (M : Turing.FinTM2)
@@ -2482,7 +2483,7 @@ private def prefixPrepCfg (M : Turing.FinTM2) (p : Fin 3)
     prefixSimStacks M inp tmp (Turing.initList M old).stk⟩
 
 /-- Prefix processing is a linear-time front end of the actual decision machine. -/
-private theorem prefix_prep_steps (M : Turing.FinTM2) (e : M.Γ M.k₀ ≃ Bool)
+private noncomputable def prefix_prep_steps (M : Turing.FinTM2) (e : M.Γ M.k₀ ≃ Bool)
     (xs rest : List Bool) :
     StateTransition.EvalsToInTime (prefixVerifierMachine M e).step
       (prefixPrepCfg M 0 (BitstringEncoding.delimit xs ++ rest) [] [])
@@ -2497,38 +2498,41 @@ private theorem prefix_prep_steps (M : Turing.FinTM2) (e : M.Γ M.k₀ ≃ Bool)
         some (prefixPrepCfg M 0 rest (b::tmp) []) := by
     simp [step, Turing.FinTM2.step, prefixVerifierMachine, prefixPrepCfg,
       Turing.TM2.step, Turing.TM2.stepAux, prefixSimStacks,
-      Function.update, prefix_sim_update_input, prefix_sim_update_temp]
+      Function.update, prefix_sim_update_input, prefix_sim_update_temp] <;> rfl
   have readEnd (rest tmp : List Bool) :
       step (prefixPrepCfg M 0 (false::rest) tmp []) =
         some (prefixPrepCfg M 1 rest tmp []) := by
     simp [step, Turing.FinTM2.step, prefixVerifierMachine, prefixPrepCfg,
       Turing.TM2.step, Turing.TM2.stepAux,
-      prefix_sim_update_input, prefixSimStacks]
+      prefix_sim_update_input, prefixSimStacks] <;> rfl
   have discardStep (b : Bool) (rest tmp : List Bool) :
       step (prefixPrepCfg M 1 (b::rest) tmp []) =
         some (prefixPrepCfg M 1 rest tmp []) := by
     simp [step, Turing.FinTM2.step, prefixVerifierMachine, prefixPrepCfg,
       Turing.TM2.step, Turing.TM2.stepAux,
-      prefix_sim_update_input, prefixSimStacks]
+      prefix_sim_update_input, prefixSimStacks] <;> rfl
   have discardEnd (tmp : List Bool) :
       step (prefixPrepCfg M 1 [] tmp []) =
         some (prefixPrepCfg M 2 [] tmp []) := by
     simp [step, Turing.FinTM2.step, prefixVerifierMachine, prefixPrepCfg,
       Turing.TM2.step, Turing.TM2.stepAux,
-      prefix_sim_update_input, prefixSimStacks]
+      prefix_sim_update_input, prefixSimStacks] <;> rfl
+  have inputTop (old : List (M.Γ M.k₀)) :
+      (Turing.initList M old).stk M.k₀ = old := by
+    simp [Turing.initList]
   have restoreStep (b : Bool) (tmp : List Bool) (old : List (M.Γ M.k₀)) :
       step (prefixPrepCfg M 2 [] (b::tmp) old) =
         some (prefixPrepCfg M 2 [] tmp (e.symm b::old)) := by
     simp [step, Turing.FinTM2.step, prefixVerifierMachine, prefixPrepCfg,
       Turing.TM2.step, Turing.TM2.stepAux,
       prefix_sim_update_temp, prefix_sim_update_old, prefix_input_update,
-      prefixSimStacks, Turing.initList]
+      prefixSimStacks, inputTop] <;> rfl
   have restoreEnd (old : List (M.Γ M.k₀)) :
       step (prefixPrepCfg M 2 [] [] old) =
         some (prefixSimCfg M none [] [] (Turing.initList M old)) := by
     simp [step, Turing.FinTM2.step, prefixVerifierMachine, prefixPrepCfg,
       Turing.TM2.step, Turing.TM2.stepAux, prefixSimCfg,
-      prefix_sim_update_temp, prefixSimStacks, Turing.initList]
+      prefix_sim_update_temp, prefixSimStacks, Turing.initList] <;> rfl
   have reading (ys rest tmp : List Bool) :
       StateTransition.EvalsToInTime step
         (prefixPrepCfg M 0 (BitstringEncoding.delimit ys ++ rest) tmp [])
@@ -2581,8 +2585,8 @@ private theorem prefix_verifier_init (M : Turing.FinTM2) (e : M.Γ M.k₀ ≃ Bo
   | inr k =>
     by_cases h : k = M.k₀
     · subst k
-      simp [prefixSimStacks, prefixVerifierMachine]
-    · simp [prefixSimStacks, prefixVerifierMachine, h]
+      simp [prefixSimStacks, prefixVerifierMachine, Turing.initList] <;> rfl
+    · simp [prefixSimStacks, prefixVerifierMachine, Turing.initList, h] <;> rfl
 
 private theorem prefix_verifier_halt (M : Turing.FinTM2) (e : M.Γ M.k₀ ≃ Bool)
     (xs : List (M.Γ M.k₁)) :
@@ -2659,7 +2663,8 @@ noncomputable def prefixVerifierCertificate (L : DecisionProblem)
   have ht := prefix_poly_mono d.time (show xs.length ≤ input.length by omega)
   refine ⟨h.toEvalsTo, ?_⟩
   have hb := h.steps_le_m
-  simp only [Polynomial.eval_add, Polynomial.eval_X, Polynomial.eval_natCast]
+  have htwo : (2 : Polynomial Nat).eval input.length = 2 := by norm_num
+  simp only [Polynomial.eval_add, Polynomial.eval_X, htwo]
   omega
 
 /-- The known inclusion, without postulating polynomial-time machine composition. -/
