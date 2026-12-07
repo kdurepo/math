@@ -134,12 +134,18 @@ theorem fast_components_exact (A B : List (RClause Nat))
     refine ⟨x,?_,?_⟩
     · intro c hc
       obtain ⟨l,hl,he⟩ := ha c hc
-      exact ⟨l,hl,by simpa [x,fast_mem_vars A c hc l hl] using he⟩
+      refine ⟨l,hl,?_⟩
+      change (if l.1 ∈ dpVariables A then a l.1 else b l.1) = l.2
+      rw [if_pos (fast_mem_vars A c hc l hl)]
+      exact he
     · intro c hc
       obtain ⟨l,hl,he⟩ := hb c hc
       have hn : l.1 ∉ dpVariables A := fun hm =>
         hdis l.1 hm (fast_mem_vars B c hc l hl)
-      exact ⟨l,hl,by simpa [x,hn] using he⟩
+      refine ⟨l,hl,?_⟩
+      change (if l.1 ∈ dpVariables A then a l.1 else b l.1) = l.2
+      rw [if_neg hn]
+      exact he
   · rintro ⟨a,ha,hb⟩
     exact ⟨⟨a,ha⟩,⟨a,hb⟩⟩
 
