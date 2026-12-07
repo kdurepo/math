@@ -104,4 +104,76 @@ theorem matching_certificate_iff_prior_universal :
 #print axioms matching_certificate_from_prior_universal
 #print axioms matching_certificate_iff_prior_universal
 
+
+/-! Separate the remaining runtime obligation from exactness.
+This is an explicit, executable witness-enumeration encoding, NOT a
+polynomial-time Cook-Levin reduction. Its construction already computes
+the witness count, and that cost is included in the remaining obligation. -/
+def priorWitnessCNF (p : Polynomial Nat)
+    (R : (List Bool × List Bool) → Bool) (x : List Bool) :
+    List (RClause Nat) :=
+  if 0 < count (p.eval x.length) (fun w => R (x,w)) then [] else [[]]
+
+theorem prior_witness_cnf_correct (p : Polynomial Nat)
+    (R : (List Bool × List Bool) → Bool) (x : List Bool) :
+    (∃ a : Nat → Bool, cnfHolds a (priorWitnessCNF p R x)) ↔
+      ∃ w : List Bool, w.length ≤ p.eval x.length ∧ R (x,w) = true := by
+  rw [← count_pos (p.eval x.length) (fun w => R (x,w))]
+  by_cases h : 0 < count (p.eval x.length) (fun w => R (x,w))
+  · rw [priorWitnessCNF, if_pos h]
+    exact ⟨fun _ => h, fun _ => ⟨fun _ => false, by simp [cnfHolds]⟩⟩
+  · rw [priorWitnessCNF, if_neg h]
+    constructor
+    · rintro ⟨a, ha⟩
+      have he := ha [] (by simp)
+      have hf : False := by simpa [clauseHolds] using he
+      exact hf.elim
+    · intro hc
+      exact False.elim (h hc)
+
+theorem prior_witness_cnf_decision (p : Polynomial Nat)
+    (R : (List Bool × List Bool) → Bool) :
+    (fun x => paperReuseGeneralSAT (priorWitnessCNF p R x)) =
+    (fun x : List Bool =>
+      decide (0 < count (p.eval x.length) (fun w => R (x,w)))) := by
+  funext x
+  have ht : paperReuseGeneralSAT ([] : List (RClause Nat)) = true := by decide
+  have hf : paperReuseGeneralSAT ([[]] : List (RClause Nat)) = false := by decide
+  by_cases h : 0 < count (p.eval x.length) (fun w => R (x,w))
+  · simp [priorWitnessCNF, h, ht]
+  · simp [priorWitnessCNF, h, hf]
+
+def PriorWitnessRuntime : Prop :=
+  ∀ (p : Polynomial Nat) (R : (List Bool × List Bool) → Bool),
+    IsPolyTime R →
+    IsPolyTime (fun x => paperReuseGeneralSAT (priorWitnessCNF p R x))
+
+theorem prior_witness_runtime_iff :
+    PriorWitnessRuntime ↔ UniversalPolyDecision := by
+  constructor
+  · intro h p R hR
+    have ht := h p R hR
+    rw [prior_witness_cnf_decision p R] at ht
+    exact ht
+  · intro h p R hR
+    rw [prior_witness_cnf_decision p R]
+    exact h p R hR
+
+theorem prior_general_cnf_from_witness_runtime
+    (h : PriorWitnessRuntime) : PriorGeneralCNFCertificate := by
+  intro p R hR
+  exact ⟨priorWitnessCNF p R, prior_witness_cnf_correct p R, h p R hR⟩
+
+theorem prior_witness_runtime_to_p_eq_np
+    (h : PriorWitnessRuntime) : P = NP :=
+  matching_certificate_to_p_eq_np
+    (matching_certificate_from_prior_general_cnf
+      (prior_general_cnf_from_witness_runtime h))
+
+#print axioms prior_witness_cnf_correct
+#print axioms prior_witness_cnf_decision
+#print axioms prior_witness_runtime_iff
+#print axioms prior_general_cnf_from_witness_runtime
+#print axioms prior_witness_runtime_to_p_eq_np
+
 end StructuralPNP
