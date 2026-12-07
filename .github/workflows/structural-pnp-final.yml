@@ -65,6 +65,37 @@ jobs:
               print("PASS",n)
           assert "sorryAx" not in s
           PY
+      - name: Check original residual reuse on distinct-residual inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/formal-conjectures"
+          cp "$RUNNER_TEMP/OriginalSAT.lean" "$RUNNER_TEMP/ResidualAudit.lean"
+          cat >> "$RUNNER_TEMP/ResidualAudit.lean" <<'LEAN'
+          namespace StructuralPNP
+          def residualAuditCNF (n : Nat) : List (RClause Nat) :=
+            (List.range n).map (fun i => [(i,true),(i,false)]) ++
+            (List.range n).map (fun i => [(i,true),(n+i,true)]) ++
+            [[(2*n,true)],[(2*n,false)]]
+          def residualAuditResult (n : Nat) : Nat × Nat × Nat × Bool × Nat :=
+            let F := residualAuditCNF n
+            (n, (dpVariables F).length, cnfMass F,
+              paperReuseGeneralSAT F, paperReuseVisits (dpVariables F) F)
+          set_option maxRecDepth 10000 in
+          #eval ([1,2,4,6,8,10] : List Nat).map residualAuditResult
+          end StructuralPNP
+          LEAN
+          lake env lean "$RUNNER_TEMP/ResidualAudit.lean" 2>&1 | tee "$RUNNER_TEMP/residual-audit.txt"
+          python3 - <<'PY'
+          import os,re
+          from pathlib import Path
+          s=(Path(os.environ["RUNNER_TEMP"])/"residual-audit.txt").read_text()
+          rows=re.findall(r"\(\s*(\d+),\s*(\d+),\s*(\d+),\s*(false|true),\s*(\d+)\s*\)",s)
+          expected=[(n,2*n+1,6*n+4,"false",(3*n+6)*2**(n-1)-1) for n in [1,2,4,6,8,10]]
+          got=[(int(n),int(v),int(m),r,int(c)) for n,v,m,r,c in rows]
+          assert got==expected, (got,expected)
+          print("PASS original Lean solver distinct-residual regression",got)
+          PY
       - name: Require unconditional final P equals NP using original SAT only
         shell: bash
         run: |
@@ -106,5 +137,6 @@ jobs:
           name: original-sat-final-audit
           path: |
             ${{ runner.temp }}/original-sat.txt
+            ${{ runner.temp }}/residual-audit.txt
             ${{ runner.temp }}/final-sat.txt
           if-no-files-found: warn
