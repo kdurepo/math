@@ -4678,9 +4678,8 @@ theorem hemi_plan_mass (F : LCFormula) :
   dsimp only
   split
   · rename_i h
-    simp [lcMass,lcWeight]
-    have hh := h.2
-    omega
+    change max 1 (cnfMass (fastClean (restrictCNF ((dpVariables F).headD 0) false F))) ≤ max 1 (cnfMass F)
+    exact max_le_max le_rfl (Nat.le_of_lt h.2)
   · exact lc_plan_mass F
 
 -- Counterexample to unconditional complement symmetry.
@@ -4960,10 +4959,15 @@ theorem encoding_exact {x : Nat} (C : Clues x) :
     · intro r c e h
       exact hA.2.1 r c e (B r c) (hB r c) (h ▸ hB r e)
     · intro c r e h
-      exact hA.2.2.1 c r e (B r c) (hB r c) (h ▸ hB e c)
+      change B r c = B e c at h
+      apply hA.2.2.1 c r e (B r c) (hB r c)
+      rw [h]
+      exact hB e c
     · intro br bc p q h
-      exact hA.2.2.2 br bc p q (B (br,p.1) (bc,p.2))
-        (hB _ _) (h ▸ hB _ _)
+      change B (br,p.1) (bc,p.2) = B (br,q.1) (bc,q.2) at h
+      apply hA.2.2.2 br bc p q (B (br,p.1) (bc,p.2)) (hB _ _)
+      rw [h]
+      exact hB _ _
     · intro r c d hd
       exact ((Classical.choose_spec (hA.1 r c)).2 d (hC r c d hd)).symm
 
