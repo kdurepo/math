@@ -288,4 +288,71 @@ example : optimizedKSAT [[(1,true),(2,true)],[(1,false),(2,true)],
 #print axioms optimized_ksat_geometry
 #print axioms fast_pairs_bound
 #print axioms fast_raw_bound
+/-- Subsumption never increases clause count by more than the inserted clause. -/
+theorem fast_insert_length_le (c : RClause Nat) (F : List (RClause Nat)) :
+    (fastInsert c F).length ≤ F.length + 1 := by
+  by_cases h : F.any (fun d => fastSubsumes d c) = true
+  · simp [fastInsert,h]
+  · simp only [fastInsert,if_neg h,List.length_cons]
+    exact Nat.add_le_add_right (List.length_filter_le _ _) 1
+
+theorem fast_reduce_length_le (F : List (RClause Nat)) :
+    (fastReduce F).length ≤ F.length := by
+  induction F with
+  | nil => simp [fastReduce]
+  | cons c F ih =>
+    change (fastInsert c (fastReduce F)).length ≤ F.length + 1
+    exact (fast_insert_length_le _ _).trans (Nat.add_le_add_right ih 1)
+
+/-- Upper accounting for the two scans in every subsumption insertion.
+Counts clause-pair comparisons, not the cost of comparing literals. -/
+def fastReduceChecks : List (RClause Nat) → Nat
+  | [] => 0
+  | _::F => fastReduceChecks F + 2 * (fastReduce F).length
+
+theorem fast_reduce_checks_bound (F : List (RClause Nat)) :
+    fastReduceChecks F ≤ F.length * F.length := by
+  induction F with
+  | nil => simp [fastReduceChecks]
+  | cons c F ih =>
+    have h := fast_reduce_length_le F
+    calc
+      fastReduceChecks (c::F) ≤ F.length * F.length + 2 * F.length :=
+        Nat.add_le_add ih (Nat.mul_le_mul_left 2 h)
+      _ ≤ (c::F).length * (c::F).length := by
+        simp only [List.length_cons]
+        nlinarith
+
+/-- Positive and negative non-tautological pivot sides are disjoint. -/
+theorem fast_side_sum_bound (v : Nat) (F : List (RClause Nat)) :
+    (dpSide v true F).length + (dpSide v false F).length ≤ F.length := by
+  induction F with
+  | nil => simp [dpSide]
+  | cons c F ih =>
+    by_cases ht : (v,true) ∈ c <;> by_cases hf : (v,false) ∈ c <;>
+      simp [dpSide,ht,hf] at ih ⊢ <;> omega
+
+theorem fast_pairs_quarter_bound (v : Nat) (F : List (RClause Nat)) :
+    4 * fastPairs v F ≤ F.length * F.length := by
+  let p := (dpSide v true F).length
+  let q := (dpSide v false F).length
+  have h : p+q ≤ F.length := fast_side_sum_bound v F
+  have hsq : (p+q)*(p+q) ≤ F.length*F.length := Nat.mul_le_mul h h
+  change 4 * (p*q) ≤ F.length*F.length
+  have hmid : 4 * (p*q) ≤ (p+q)*(p+q) := by
+    rcases le_total p q with hle | hle
+    · obtain ⟨d,hd⟩ := Nat.exists_eq_add_of_le hle
+      rw [hd]
+      nlinarith
+    · obtain ⟨d,hd⟩ := Nat.exists_eq_add_of_le hle
+      rw [hd]
+      nlinarith
+  exact hmid.trans hsq
+
+#print axioms fast_insert_length_le
+#print axioms fast_reduce_length_le
+#print axioms fast_reduce_checks_bound
+#print axioms fast_side_sum_bound
+#print axioms fast_pairs_quarter_bound
+
 end StructuralPNP
