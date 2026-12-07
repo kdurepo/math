@@ -72,7 +72,7 @@ jobs:
               print("PASS",n)
           assert "sorryAx" not in s
           PY
-      - name: Require actual unconditional P equals NP machine certificate
+      - name: Check explicit connection from original SAT to adaptive SAT and P equals NP
         shell: bash
         run: |
           set -euo pipefail
@@ -81,13 +81,48 @@ jobs:
           cat >> "$RUNNER_TEMP/AdaptiveFinal.lean" <<'LEAN'
           namespace StructuralPNP
           open ComplexityTheory
-          set_option maxHeartbeats 800000 in
-          theorem ADAPTIVE_FINAL_P_EQ_NP : P = NP := by
-            apply adaptive_conditional_collapse
+
+          theorem adaptive_original_runtime_transport
+              (encode : List Bool → List (RClause Nat))
+              (ht : IsPolyTime (fun x => paperReuseGeneralSAT (encode x))) :
+              IsPolyTime (fun x => adaptiveGeneralSAT (encode x)) := by
+            have heq :
+                (fun x => adaptiveGeneralSAT (encode x)) =
+                (fun x => paperReuseGeneralSAT (encode x)) :=
+              funext (fun x => adaptive_agrees_with_original (encode x))
+            rw [heq]
+            exact ht
+
+          def OriginalUniformSATCertificate : Prop :=
+            ∀ (p : Polynomial Nat) (R : (List Bool × List Bool) → Bool),
+              IsPolyTime R →
+              ∃ encode : List Bool → List (RClause Nat),
+                (∀ x, (∃ a : Nat → Bool, cnfHolds a (encode x)) ↔
+                  ∃ w : List Bool, w.length ≤ p.eval x.length ∧ R (x,w) = true) ∧
+                IsPolyTime (fun x => paperReuseGeneralSAT (encode x))
+
+          theorem adaptive_certificate_from_original
+              (h : OriginalUniformSATCertificate) : AdaptiveUniformCertificate := by
             intro p R hR
-            trace_state
-            exact?
-          #print axioms ADAPTIVE_FINAL_P_EQ_NP
+            obtain ⟨encode, hc, ht⟩ := h p R hR
+            exact ⟨encode, hc, adaptive_original_runtime_transport encode ht⟩
+
+          theorem ADAPTIVE_FINAL_P_EQ_NP_FROM_PRIOR
+              (h : OriginalUniformSATCertificate) : P = NP :=
+            adaptive_conditional_collapse (adaptive_certificate_from_original h)
+
+          theorem original_direct_p_eq_np
+              (h : OriginalUniformSATCertificate) : P = NP := by
+            apply final_collapse_iff.mpr
+            intro p R hR
+            obtain ⟨encode, hc, ht⟩ := h p R hR
+            exact prior_general_cnf_decider_transport p R encode hc ht
+
+          #print axioms adaptive_original_runtime_transport
+          #print axioms adaptive_certificate_from_original
+          #print axioms ADAPTIVE_FINAL_P_EQ_NP_FROM_PRIOR
+          #print axioms original_direct_p_eq_np
+          #check ADAPTIVE_FINAL_P_EQ_NP_FROM_PRIOR
           end StructuralPNP
           LEAN
           lake env lean "$RUNNER_TEMP/AdaptiveFinal.lean" 2>&1 | tee "$RUNNER_TEMP/adaptive-final.txt"
@@ -96,10 +131,19 @@ jobs:
           from pathlib import Path
           s=(Path(os.environ["RUNNER_TEMP"])/"adaptive-final.txt").read_text()
           assert "sorryAx" not in s
-          m=re.search(r"(?m)^'StructuralPNP.ADAPTIVE_FINAL_P_EQ_NP' (?:depends on axioms: \[([^\]]*)\]|does not depend on any axioms)$",s)
-          assert m
-          assert {x.strip() for x in (m.group(1) or "").split(",") if x.strip()} <= {"propext","Classical.choice","Quot.sound"}
-          print("PASS unconditional P = NP")
+          names=["adaptive_original_runtime_transport","adaptive_certificate_from_original","ADAPTIVE_FINAL_P_EQ_NP_FROM_PRIOR","original_direct_p_eq_np"]
+          for n in names:
+              m=re.search(r"(?m)^'StructuralPNP\."+n+r"' (?:depends on axioms: \[([^\]]*)\]|does not depend on any axioms)$",s)
+              assert m,n
+              assert {x.strip() for x in (m.group(1) or "").split(",") if x.strip()} <= {"propext","Classical.choice","Quot.sound"},n
+              print("PASS",n)
+          print("CONNECTION_STATUS=VERIFIED")
+          print("UNCONDITIONAL_P_EQ_NP_STATUS=UNPROVED")
+          print("REMAINING_HYPOTHESIS=OriginalUniformSATCertificate")
+          with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as report:
+              report.write("### Explicit proof connection verified\n\n")
+              report.write("OriginalUniformSATCertificate → AdaptiveUniformCertificate → P = NP.\n\n")
+              report.write("**Unconditional P = NP: not proved.** The uniform original SAT polynomial-time certificate remains a hypothesis. No automatic search for an unproved theorem is performed in this final step.\n")
           PY
       - name: Save all evidence
         if: always()
