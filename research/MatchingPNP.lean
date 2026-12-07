@@ -176,4 +176,71 @@ theorem prior_witness_runtime_to_p_eq_np
 #print axioms prior_general_cnf_from_witness_runtime
 #print axioms prior_witness_runtime_to_p_eq_np
 
+
+/-! Executable decision path: avoid counting after a witness is found.
+This changes the actual algorithm, not just the name of the open goal. -/
+def finalWitnessDecision : Nat → (List Bool → Bool) → Bool
+  | 0, R => R []
+  | n+1, R =>
+    R [] || finalWitnessDecision n (fun w => R (false :: w)) ||
+      finalWitnessDecision n (fun w => R (true :: w))
+
+theorem final_witness_decision_eq (n : Nat) (R : List Bool → Bool) :
+    finalWitnessDecision n R = decide (0 < count n R) := by
+  induction n generalizing R with
+  | zero => cases h : R [] <;> simp [finalWitnessDecision, count, h]
+  | succ n ih =>
+    rw [finalWitnessDecision, count_split, ih, ih]
+    cases h : R []
+    <;> by_cases h0 : 0 < count n (fun w => R (false :: w))
+    <;> by_cases h1 : 0 < count n (fun w => R (true :: w))
+    <;> simp only [h, h0, h1, decide_true, decide_false, Bool.false_eq_true,
+        if_false, if_true, Bool.false_or, Bool.true_or, Bool.or_false, Bool.or_true]
+    <;> first | rfl | (symm; apply decide_eq_true_eq.mpr; omega) |
+      (symm; apply decide_eq_false_iff_not.mpr; omega)
+
+theorem final_witness_decision_correct (n : Nat) (R : List Bool → Bool) :
+    finalWitnessDecision n R = true ↔
+      ∃ w : List Bool, w.length ≤ n ∧ R w = true := by
+  rw [final_witness_decision_eq, decide_eq_true_eq, count_pos]
+
+def finalWitnessCalls : Nat → (List Bool → Bool) → Nat
+  | 0, _ => 1
+  | n+1, R =>
+    if R [] then 1 else
+      1 + finalWitnessCalls n (fun w => R (false :: w)) +
+        (if finalWitnessDecision n (fun w => R (false :: w)) then 0
+         else finalWitnessCalls n (fun w => R (true :: w)))
+
+theorem final_witness_false_decision (n : Nat) :
+    finalWitnessDecision n (fun _ => false) = false := by
+  induction n with
+  | zero => rfl
+  | succ n ih => simp [finalWitnessDecision, ih]
+
+theorem final_witness_calls_false (n : Nat) :
+    finalWitnessCalls n (fun _ => false) + 1 = 2^(n+1) := by
+  induction n with
+  | zero => decide
+  | succ n ih =>
+    simp only [finalWitnessCalls, Bool.false_eq_true, if_false,
+      final_witness_false_decision, pow_succ]
+    omega
+
+theorem final_short_circuit_transport (p : Polynomial Nat)
+    (R : (List Bool × List Bool) → Bool)
+    (htime : IsPolyTime (fun x : List Bool =>
+      finalWitnessDecision (p.eval x.length) (fun w => R (x,w)))) :
+    IsPolyTime (fun x : List Bool =>
+      decide (0 < count (p.eval x.length) (fun w => R (x,w)))) := by
+  apply exact_decider_transport p R _ htime
+  intro x
+  exact final_witness_decision_correct _ _
+
+#print axioms final_witness_decision_eq
+#print axioms final_witness_decision_correct
+#print axioms final_witness_false_decision
+#print axioms final_witness_calls_false
+#print axioms final_short_circuit_transport
+
 end StructuralPNP
