@@ -1,0 +1,106 @@
+name: Structural reduction SAT certificate
+on:
+  push:
+    branches: [research/p-vs-np]
+    paths:
+      - 'research/StructuralReduction.lean'
+      - 'research/StructuralPNP.lean'
+      - '.github/workflows/structural-reduction.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      FC_PIN: 9097e2f90e66d2f6244209cb1c07f7120d17ec53
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Restore pinned Lean and Mathlib
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.elan
+            ${{ runner.temp }}/formal-conjectures
+          key: structural-pnp-v1-${{ runner.os }}-${{ env.FC_PIN }}
+      - name: Prepare original complexity model
+        shell: bash
+        run: |
+          set -euo pipefail
+          FC="$RUNNER_TEMP/formal-conjectures"
+          if [ ! -d "$FC/.git" ]; then
+            git init "$FC"
+            git -C "$FC" remote add origin https://github.com/google-deepmind/formal-conjectures.git
+            git -C "$FC" fetch --depth 1 origin "$FC_PIN"
+            git -C "$FC" checkout --detach FETCH_HEAD
+          fi
+          test "$(git -C "$FC" rev-parse HEAD)" = "$FC_PIN"
+          if [ ! -x "$HOME/.elan/bin/lean" ]; then
+            curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+            bash "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+          fi
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.elan/bin:$PATH"
+          cd "$FC"
+          lake exe cache get
+          lake build FormalConjecturesForMathlib.Computability.Complexity
+      - name: Check exact structural decision and axioms
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/formal-conjectures"
+          cat "$GITHUB_WORKSPACE/research/StructuralPNP.lean" "$GITHUB_WORKSPACE/research/StructuralReduction.lean" > "$RUNNER_TEMP/StructuralIntegrated.lean"
+          lake env lean "$RUNNER_TEMP/StructuralIntegrated.lean" 2>&1 | tee "$RUNNER_TEMP/structural-audit.txt"
+          python3 - <<'PY'
+          import os,re
+          from pathlib import Path
+          s=(Path(os.environ["RUNNER_TEMP"])/"structural-audit.txt").read_text()
+          for n in ["structural_unit_exact","structural_pure_exact","structural_branch_exact","structural_solve_correct","structural_general_correct","structural_final_transport"]:
+              m=re.search(r"(?m)^'StructuralPNP\."+n+r"' (?:depends on axioms: \[([^\]]*)\]|does not depend on any axioms)$",s)
+              assert m,n
+              assert {x.strip() for x in (m.group(1) or "").split(",") if x.strip()} <= {"propext","Classical.choice","Quot.sound"},n
+              print("PASS",n)
+          assert "sorryAx" not in s
+          PY
+      - name: Require unconditional P equals NP using structural decision
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/formal-conjectures"
+          cp "$RUNNER_TEMP/StructuralIntegrated.lean" "$RUNNER_TEMP/StructuralFinal.lean"
+          cat >> "$RUNNER_TEMP/StructuralFinal.lean" <<'LEAN'
+          namespace StructuralPNP
+          open ComplexityTheory
+          set_option maxHeartbeats 800000 in
+          theorem STRUCTURAL_FINAL_P_EQ_NP : P = NP := by
+            apply final_collapse_iff.mpr
+            intro p R hR
+            apply structural_final_transport p R
+            all_goals trace_state
+            all_goals exact?
+          #print axioms STRUCTURAL_FINAL_P_EQ_NP
+          end StructuralPNP
+          LEAN
+          lake env lean "$RUNNER_TEMP/StructuralFinal.lean" 2>&1 | tee "$RUNNER_TEMP/structural-final.txt"
+          python3 - <<'PY'
+          import os,re
+          from pathlib import Path
+          s=(Path(os.environ["RUNNER_TEMP"])/"structural-final.txt").read_text()
+          assert "sorryAx" not in s
+          m=re.search(r"(?m)^'StructuralPNP.STRUCTURAL_FINAL_P_EQ_NP' (?:depends on axioms: \[([^\]]*)\]|does not depend on any axioms)$",s)
+          assert m
+          assert {x.strip() for x in (m.group(1) or "").split(",") if x.strip()} <= {"propext","Classical.choice","Quot.sound"}
+          print("PASS unconditional P = NP")
+          PY
+      - name: Save verification logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: structural-reduction-audit
+          path: |
+            ${{ runner.temp }}/structural-audit.txt
+            ${{ runner.temp }}/structural-final.txt
+          if-no-files-found: warn
