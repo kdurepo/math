@@ -2304,11 +2304,11 @@ polynomial-time decision machine. The two auxiliary Boolean stacks are
 disjoint from the decision machine's stacks. The old machine is simulated
 one statement per step, so no general composition axiom is needed. -/
 
-private def prefixSimGamma (M : Turing.FinTM2) : Sum Bool M.K → Type
+private abbrev prefixSimGamma (M : Turing.FinTM2) : Sum Bool M.K → Type
   | .inl _ => Bool
   | .inr k => M.Γ k
 
-private def prefixSimStacks (M : Turing.FinTM2) (inp tmp : List Bool)
+private abbrev prefixSimStacks (M : Turing.FinTM2) (inp tmp : List Bool)
     (T : (k : M.K) → List (M.Γ k)) :
     (k : Sum Bool M.K) → List (prefixSimGamma M k)
   | .inl false => inp
@@ -2322,12 +2322,13 @@ private theorem prefix_sim_update_old (M : Turing.FinTM2)
       prefixSimStacks M inp tmp (Function.update T k v) := by
   funext j
   cases j with
-  | inl b => cases b <;> simp [prefixSimStacks, Function.update]
+  | inl b => cases b <;> simp [prefixSimStacks, Function.update] <;> rfl
   | inr j =>
     by_cases h : j = k
     · subst j
-      simp [prefixSimStacks]
-    · simp [prefixSimStacks, Function.update, h]
+      rw [Function.update_self, Function.update_self]
+      rfl
+    · simp [prefixSimStacks, Function.update, h] <;> rfl
 
 private theorem prefix_sim_update_input (M : Turing.FinTM2)
     (inp tmp : List Bool) (T : (k : M.K) → List (M.Γ k))
@@ -2336,8 +2337,8 @@ private theorem prefix_sim_update_input (M : Turing.FinTM2)
       prefixSimStacks M v tmp T := by
   funext j
   cases j with
-  | inl b => cases b <;> simp [prefixSimStacks, Function.update]
-  | inr j => simp [prefixSimStacks, Function.update]
+  | inl b => cases b <;> simp [prefixSimStacks, Function.update] <;> rfl
+  | inr j => simp [prefixSimStacks, Function.update] <;> rfl
 
 private theorem prefix_sim_update_temp (M : Turing.FinTM2)
     (inp tmp : List Bool) (T : (k : M.K) → List (M.Γ k))
@@ -2346,8 +2347,8 @@ private theorem prefix_sim_update_temp (M : Turing.FinTM2)
       prefixSimStacks M inp v T := by
   funext j
   cases j with
-  | inl b => cases b <;> simp [prefixSimStacks, Function.update]
-  | inr j => simp [prefixSimStacks, Function.update]
+  | inl b => cases b <;> simp [prefixSimStacks, Function.update] <;> rfl
+  | inr j => simp [prefixSimStacks, Function.update] <;> rfl
 
 private def prefixSimStmt (M : Turing.FinTM2) :
     Turing.TM2.Stmt M.Γ M.Λ M.σ →
@@ -2374,12 +2375,18 @@ private theorem prefix_sim_aux (M : Turing.FinTM2)
       prefixSimCfg M b inp tmp (Turing.TM2.stepAux q v T) := by
   induction q generalizing v T with
   | push k f q ih =>
-    simp only [prefixSimStmt, Turing.TM2.stepAux, prefix_sim_update_old]
+    simp only [prefixSimStmt, Turing.TM2.stepAux]
+    change Turing.TM2.stepAux (prefixSimStmt M q) (b,v)
+      (Function.update (prefixSimStacks M inp tmp T) (Sum.inr k) (f v :: T k)) = _
+    rw [prefix_sim_update_old]
     exact ih _ _
   | peek k f q ih =>
     exact ih _ _
   | pop k f q ih =>
-    simp only [prefixSimStmt, Turing.TM2.stepAux, prefix_sim_update_old]
+    simp only [prefixSimStmt, Turing.TM2.stepAux]
+    change Turing.TM2.stepAux (prefixSimStmt M q) (b, f v (T k).head?)
+      (Function.update (prefixSimStacks M inp tmp T) (Sum.inr k) (T k).tail) = _
+    rw [prefix_sim_update_old]
     exact ih _ _
   | load f q ih => exact ih _ _
   | branch f q r ihq ihr =>
@@ -2402,6 +2409,7 @@ private noncomputable abbrev prefixVerifierMachine (M : Turing.FinTM2)
     main := .inl 0
     σ := Option Bool × M.σ
     initialState := (none, M.initialState)
+    Γk₀Fin := (inferInstance : Fintype Bool)
     m := fun l => match l with
       | .inr q => prefixSimStmt M (M.m q)
       | .inl p =>
@@ -2600,9 +2608,9 @@ private theorem prefix_poly_mono (p : Polynomial Nat) {a b : Nat} (h : a ≤ b) 
     simp only [Polynomial.eval_monomial]
     gcongr
 
+set_option maxHeartbeats 1500000 in
 /-- Concrete preprocessing followed by the supplied decision machine.
 The time bound includes both preprocessing and the original machine. -/
-set_option maxHeartbeats 1500000 in
 noncomputable def prefixVerifierCertificate (L : DecisionProblem)
     (d : Turing.TM2ComputableInPolyTime
       (BitstringEncoding.bitEncode : List Bool → List Bool)
