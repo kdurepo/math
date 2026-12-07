@@ -26,6 +26,7 @@ theorem structural_pure_exact (F : List (RClause Nat)) (v : Nat) (b : Bool)
     obtain ⟨⟨u,s⟩, hm, hs⟩ := ha c hc
     by_cases huv : u = v
     · subst u
+      have hnot := hp c hc
       have hsign : s = b := by
         cases s <;> cases b <;> simp_all
       subst s
