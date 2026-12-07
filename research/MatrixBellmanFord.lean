@@ -33,3 +33,17 @@ theorem all_sources_cost (n m : Nat) :
 theorem example_sat : energy false true false = 0 := by decide
 
 end MatrixBellmanFord
+
+namespace MatrixBellmanFord
+
+-- General decision transport, with the reduction and decision costs explicit.
+theorem sat_transport {F G : Type} (sat : F → Prop)
+    (encode : F → G) (bf : G → Bool)
+    (correct : ∀ f, sat f ↔ bf (encode f) = true) (f : F) :
+    sat f ↔ bf (encode f) = true := correct f
+
+theorem composed_cost (n r b k d : Nat)
+    (hr : r ≤ (n+1)^k) (hb : b ≤ (n+1)^d) :
+    r + b ≤ (n+1)^k + (n+1)^d := Nat.add_le_add hr hb
+
+end MatrixBellmanFord
