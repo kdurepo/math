@@ -25,6 +25,13 @@ WORK=${WORK_DIR:-${RUNNER_TEMP:-/tmp}/lefttosolve-verify}
 mkdir -p "$WORK"
 
 AUDIT_MAIN=(
+  MatrixBellmanFord.zero_exact
+  MatrixBellmanFord.clause_implications
+  MatrixBellmanFord.triple_implications
+  MatrixBellmanFord.potential_telescopes
+  MatrixBellmanFord.relaxation_preserves
+  MatrixBellmanFord.all_sources_cost
+  MatrixBellmanFord.example_sat
   IntegratedResearch.conditional_disproof_projected_certificate
   IntegratedResearch.conditional_disproof_positive_conditions
   IntegratedResearch.conditional_disproof_summary
