@@ -4,6 +4,7 @@ on:
     branches: [research/p-vs-np]
     paths:
       - 'research/GeometricSAT.lean'
+      - 'research/FinalSATGuarantee.lean'
       - 'research/geometric_sat.py'
       - '.github/workflows/geometric-sat.yml'
   workflow_dispatch:
@@ -57,13 +58,13 @@ jobs:
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/formal-conjectures"
-          cat "$GITHUB_WORKSPACE/research/StructuralPNP.lean" "$GITHUB_WORKSPACE/research/StructuralReduction.lean" "$GITHUB_WORKSPACE/research/AdaptiveSAT.lean" "$GITHUB_WORKSPACE/research/GeometricSAT.lean" > "$RUNNER_TEMP/GeometricIntegrated.lean"
+          cat "$GITHUB_WORKSPACE/research/StructuralPNP.lean" "$GITHUB_WORKSPACE/research/StructuralReduction.lean" "$GITHUB_WORKSPACE/research/AdaptiveSAT.lean" "$GITHUB_WORKSPACE/research/GeometricSAT.lean" "$GITHUB_WORKSPACE/research/FinalSATGuarantee.lean" > "$RUNNER_TEMP/GeometricIntegrated.lean"
           lake env lean "$RUNNER_TEMP/GeometricIntegrated.lean" 2>&1 | tee "$RUNNER_TEMP/geometric-audit.txt"
           python3 - <<'PY'
           import os,re
           from pathlib import Path
           s=(Path(os.environ["RUNNER_TEMP"])/"geometric-audit.txt").read_text()
-          names=["geo_score_nonnegative","geo_score_positive","geo_affine_score","geo_clause_iff","geo_cnf_iff","geo_face_exact","geo_split_exact","geo_adaptive_correct","geo_decider_transport","geo_certificate_from_adaptive","GEO_P_EQ_NP_FROM_CERTIFICATE"]
+          names=["geo_score_nonnegative","geo_score_positive","geo_affine_score","geo_clause_iff","geo_cnf_iff","geo_face_exact","geo_split_exact","geo_adaptive_correct","geo_decider_transport","geo_certificate_from_adaptive","GEO_P_EQ_NP_FROM_CERTIFICATE","final_sat_exact","final_unsat_exact","final_sat_geometric","final_sat_adaptive","final_sat_visit_bound","final_sat_charge_bound","final_sat_polynomial_charge_of_visits","final_sat_all_guarantees","final_sat_pnp_connection"]
           for n in names:
               m=re.search(r"(?m)^'StructuralPNP\."+n+r"' (?:depends on axioms: \[([^\]]*)\]|does not depend on any axioms)$",s)
               assert m,n
