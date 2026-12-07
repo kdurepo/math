@@ -73,7 +73,12 @@ theorem projection_cnf_lower (n : Nat) (F : List (RClause (Fin n × Bool)))
     have hf := (h _).mpr hu
     have hm : (e s).val ∈ F := List.mem_toFinset.mp (e s).property
     exact clause_false_on_union _ _ _ (he s) ht (hf _ hm)
-  simpa using Fintype.card_le_of_injective e hinj
+  have hcard := Fintype.card_le_of_injective e hinj
+  have hdom : Fintype.card (Fin n → Bool) = 2^n := by simp
+  have hcod : Fintype.card {c : RClause (Fin n × Bool) // c ∈ F.toFinset} =
+      F.toFinset.card := Fintype.card_coe _
+  rw [hdom, hcod] at hcard
+  exact hcard
 
 theorem projection_cnf_length_lower (n : Nat) (F : List (RClause (Fin n × Bool)))
     (h : ∀ a, cnfHolds a F ↔ pairTarget a) :
