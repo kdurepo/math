@@ -1,0 +1,131 @@
+# Copy of the gate. The live workflow is .github/workflows/lefttosolve-lean-verify.yml.
+# This copy exists because the GitHub App that pushes to this repository has no
+# `workflows` permission: the file has to be created once from the GitHub web UI.
+# Keep the two files identical (the workflow's first step only relies on the live one).
+name: Left to Solve Lean verification
+# One gate for research/p-vs-np: static lint, compile against pinned
+# formal-conjectures, and an axiom audit. It replaces the 27 per-file
+# workflows this branch used to carry (see lefttosolve/README.md).
+on:
+  push:
+    branches: [research/p-vs-np]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lefttosolve-lean-verify-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FC_PIN: 9097e2f90e66d2f6244209cb1c07f7120d17ec53
+
+jobs:
+  pvsnp:
+    name: P vs NP artifact
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # Same key the earlier per-file workflows used, so the pinned Lean
+      # toolchain, Mathlib oleans and the formal-conjectures build are
+      # restored instead of rebuilt.
+      - name: Restore pinned Lean and Mathlib
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.elan
+            ${{ runner.temp }}/formal-conjectures
+          key: structural-pnp-v1-${{ runner.os }}-${{ env.FC_PIN }}
+
+      - name: Prepare pinned formal-conjectures
+        shell: bash
+        run: |
+          set -euo pipefail
+          FC="$RUNNER_TEMP/formal-conjectures"
+          if [ ! -d "$FC/.git" ]; then
+            git init "$FC"
+            git -C "$FC" remote add origin https://github.com/google-deepmind/formal-conjectures.git
+            git -C "$FC" fetch --depth 1 origin "$FC_PIN"
+            git -C "$FC" checkout --detach FETCH_HEAD
+          fi
+          test "$(git -C "$FC" rev-parse HEAD)" = "$FC_PIN"
+          if [ ! -x "$HOME/.elan/bin/lean" ]; then
+            curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+            bash "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+          fi
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.elan/bin:$PATH"
+          cd "$FC"
+          lake exe cache get
+          lake build FormalConjectures.Millennium.PvsNP
+
+      - name: Static gate, compile and axiom audit
+        run: bash lefttosolve/tools/check.sh main
+
+      - name: Save evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lefttosolve-pvsnp
+          path: |
+            ${{ runner.temp }}/lefttosolve-verify/pvsnp-lean.txt
+            ${{ runner.temp }}/lefttosolve-verify/PvsNP.lean
+          if-no-files-found: warn
+
+  support:
+    name: Strong reduction support files
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Restore pinned Lean and Mathlib
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.elan
+            ${{ runner.temp }}/formal-conjectures
+          key: structural-pnp-v1-${{ runner.os }}-${{ env.FC_PIN }}
+
+      - name: Prepare pinned formal-conjectures
+        shell: bash
+        run: |
+          set -euo pipefail
+          FC="$RUNNER_TEMP/formal-conjectures"
+          if [ ! -d "$FC/.git" ]; then
+            git init "$FC"
+            git -C "$FC" remote add origin https://github.com/google-deepmind/formal-conjectures.git
+            git -C "$FC" fetch --depth 1 origin "$FC_PIN"
+            git -C "$FC" checkout --detach FETCH_HEAD
+          fi
+          test "$(git -C "$FC" rev-parse HEAD)" = "$FC_PIN"
+          if [ ! -x "$HOME/.elan/bin/lean" ]; then
+            curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+            bash "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+          fi
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.elan/bin:$PATH"
+          cd "$FC"
+          lake exe cache get
+          lake build FormalConjectures.Millennium.PvsNP
+
+      - name: Static gate, compile and axiom audit
+        run: bash lefttosolve/tools/check.sh support
+
+      - name: Save evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lefttosolve-support
+          path: |
+            ${{ runner.temp }}/lefttosolve-verify/StrongReductionAuto-lean.txt
+            ${{ runner.temp }}/lefttosolve-verify/HotSATReduction-lean.txt
+
+          if-no-files-found: warn
