@@ -22,7 +22,7 @@ def geoScore (a : Nat → Bool) : RClause Nat → Int
 theorem geo_score_nonnegative (a : Nat → Bool) (c : RClause Nat) :
     0 ≤ geoScore a c := by
   induction c with
-  | nil => decide
+  | nil => simp [geoScore]
   | cons l cs ih =>
     obtain ⟨i,b⟩ := l
     by_cases h : a i = b <;> simp [geoScore,h] <;> omega
