@@ -1,0 +1,65 @@
+name: Concrete Sudoku verification
+on:
+  push:
+    branches: [research/p-vs-np]
+    paths:
+      - 'research/GeneralSudokuVerified.lean'
+      - '.github/workflows/concrete-sudoku.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      FC_PIN: 9097e2f90e66d2f6244209cb1c07f7120d17ec53
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Restore pinned Lean and Mathlib
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.elan
+            ${{ runner.temp }}/formal-conjectures
+          key: structural-pnp-v1-${{ runner.os }}-${{ env.FC_PIN }}
+      - name: Prepare original complexity model
+        shell: bash
+        run: |
+          set -euo pipefail
+          FC="$RUNNER_TEMP/formal-conjectures"
+          if [ ! -d "$FC/.git" ]; then
+            git init "$FC"
+            git -C "$FC" remote add origin https://github.com/google-deepmind/formal-conjectures.git
+            git -C "$FC" fetch --depth 1 origin "$FC_PIN"
+            git -C "$FC" checkout --detach FETCH_HEAD
+          fi
+          test "$(git -C "$FC" rev-parse HEAD)" = "$FC_PIN"
+          if [ ! -x "$HOME/.elan/bin/lean" ]; then
+            curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+            bash "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+          fi
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.elan/bin:$PATH"
+          cd "$FC"
+          lake exe cache get
+          lake build FormalConjecturesForMathlib.Computability.Complexity
+      - name: Verify concrete Sudoku
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/formal-conjectures"
+          lake env lean "$GITHUB_WORKSPACE/research/GeneralSudokuVerified.lean" | tee "$RUNNER_TEMP/concrete.txt"
+          python3 - <<'PY'
+          import os,re
+          from pathlib import Path
+          s=(Path(os.environ["RUNNER_TEMP"])/"concrete.txt").read_text()
+          for n in ["original_assignVar_lt_counterexample","sample_exact","invalid_clue"]:
+              m=re.search(r"(?m)^'GeneralSudokuVerified\."+n+r"' (?:depends on axioms: \[([^\]]*)\]|does not depend on any axioms)$",s)
+              assert m,n
+              assert {x.strip() for x in (m.group(1) or "").split(",") if x.strip()} <= {"propext","Classical.choice","Quot.sound"},n
+              print("PASS",n)
+          print("GENERAL_COMPLETENESS_AND_POLYNOMIAL_COST=UNPROVED")
+          PY
