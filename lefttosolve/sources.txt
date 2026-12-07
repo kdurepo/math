@@ -18,5 +18,6 @@ research/OrthogonalOverlap.lean
 
 lefttosolve/support/StrongReductionAuto.lean
 research/ConnectedHybrid.lean
+research/ConnectedOfficialBridge.lean
 
 lefttosolve/proofs/PvsNP.lean
