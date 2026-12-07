@@ -32,6 +32,8 @@ AUDIT_MAIN=(
   MatrixBellmanFord.relaxation_preserves
   MatrixBellmanFord.all_sources_cost
   MatrixBellmanFord.example_sat
+  MatrixBellmanFord.sat_transport
+  MatrixBellmanFord.composed_cost
   IntegratedResearch.conditional_disproof_projected_certificate
   IntegratedResearch.conditional_disproof_positive_conditions
   IntegratedResearch.conditional_disproof_summary
