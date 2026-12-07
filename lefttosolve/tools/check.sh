@@ -36,6 +36,15 @@ AUDIT_MAIN=(
   StructuralPNP.forbidden_union_exact
   StructuralPNP.forbidden_vertex_exact
   StructuralPNP.existence_iff_noncoverage
+  StructuralPNP.connected_remaining_inter
+  StructuralPNP.connected_overlap_count_exact
+  StructuralPNP.connected_region_count_exact
+  StructuralPNP.connected_hybrid_count_exact
+  StructuralPNP.connected_hybrid_decision_exact
+  StructuralPNP.connected_independent_free_count
+  ConnectedReduction.encoded_clause_exact
+  ConnectedReduction.encoded_cnf_exact
+  ConnectedReduction.connected_reduced_count_decision
 )
 
 strip_diag() {
