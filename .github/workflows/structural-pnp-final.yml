@@ -1,0 +1,110 @@
+name: Original SAT final P equals NP
+on:
+  push:
+    branches: [research/p-vs-np]
+    paths:
+      - 'research/StructuralPNP.lean'
+      - '.github/workflows/structural-pnp-final.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      FC_PIN: 9097e2f90e66d2f6244209cb1c07f7120d17ec53
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Restore pinned Lean and Mathlib
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.elan
+            ${{ runner.temp }}/formal-conjectures
+          key: structural-pnp-v1-${{ runner.os }}-${{ env.FC_PIN }}
+      - name: Prepare original complexity model
+        shell: bash
+        run: |
+          set -euo pipefail
+          FC="$RUNNER_TEMP/formal-conjectures"
+          if [ ! -d "$FC/.git" ]; then
+            git init "$FC"
+            git -C "$FC" remote add origin https://github.com/google-deepmind/formal-conjectures.git
+            git -C "$FC" fetch --depth 1 origin "$FC_PIN"
+            git -C "$FC" checkout --detach FETCH_HEAD
+          fi
+          test "$(git -C "$FC" rev-parse HEAD)" = "$FC_PIN"
+          if [ ! -x "$HOME/.elan/bin/lean" ]; then
+            curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+            bash "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+          fi
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.elan/bin:$PATH"
+          cd "$FC"
+          lake exe cache get
+          lake build FormalConjecturesForMathlib.Computability.Complexity
+      - name: Verify original SAT theorems without modification
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/formal-conjectures"
+          cp "$GITHUB_WORKSPACE/research/StructuralPNP.lean" "$RUNNER_TEMP/OriginalSAT.lean"
+          lake env lean "$RUNNER_TEMP/OriginalSAT.lean" 2>&1 | tee "$RUNNER_TEMP/original-sat.txt"
+          python3 - <<'PY'
+          import os,re
+          from pathlib import Path
+          s=(Path(os.environ["RUNNER_TEMP"])/"original-sat.txt").read_text()
+          names=["paper_reuse_general_correct","paper_reuse_hard_visits","paper_general_final","prior_general_cnf_decider_transport","final_integrated_general_sat","final_collapse_iff"]
+          for n in names:
+              m=re.search(r"(?m)^'StructuralPNP\."+n+r"' (?:depends on axioms: \[([^\]]*)\]|does not depend on any axioms)$",s)
+              assert m,n
+              assert {x.strip() for x in (m.group(1) or "").split(",") if x.strip()} <= {"propext","Classical.choice","Quot.sound"},n
+              print("PASS",n)
+          assert "sorryAx" not in s
+          PY
+      - name: Require unconditional final P equals NP using original SAT only
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/formal-conjectures"
+          cp "$RUNNER_TEMP/OriginalSAT.lean" "$RUNNER_TEMP/FinalSAT.lean"
+          cat >> "$RUNNER_TEMP/FinalSAT.lean" <<'LEAN'
+          namespace StructuralPNP
+          open ComplexityTheory
+          set_option maxRecDepth 10000 in
+          set_option maxHeartbeats 800000 in
+          theorem FINAL_P_EQ_NP : P = NP := by
+            apply final_collapse_iff.mpr
+            intro p R hR
+            first
+            | solve_by_elim
+            | apply prior_general_cnf_decider_transport p R
+              all_goals solve_by_elim
+            | trace_state
+              exact?
+          #print axioms FINAL_P_EQ_NP
+          end StructuralPNP
+          LEAN
+          lake env lean "$RUNNER_TEMP/FinalSAT.lean" 2>&1 | tee "$RUNNER_TEMP/final-sat.txt"
+          python3 - <<'PY'
+          import os,re
+          from pathlib import Path
+          s=(Path(os.environ["RUNNER_TEMP"])/"final-sat.txt").read_text()
+          assert "sorryAx" not in s
+          m=re.search(r"(?m)^'StructuralPNP.FINAL_P_EQ_NP' (?:depends on axioms: \[([^\]]*)\]|does not depend on any axioms)$",s)
+          assert m
+          assert {x.strip() for x in (m.group(1) or "").split(",") if x.strip()} <= {"propext","Classical.choice","Quot.sound"}
+          print("PASS unconditional P = NP")
+          PY
+      - name: Save original and final logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: original-sat-final-audit
+          path: |
+            ${{ runner.temp }}/original-sat.txt
+            ${{ runner.temp }}/final-sat.txt
+          if-no-files-found: warn
