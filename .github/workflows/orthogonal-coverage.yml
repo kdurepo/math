@@ -1,0 +1,74 @@
+name: Orthogonal forbidden coverage
+on:
+  push:
+    branches: [research/p-vs-np]
+    paths:
+      - 'research/AllSATProofsIntegrated.lean'
+      - 'research/OrthogonalCoverage.lean'
+      - '.github/workflows/orthogonal-coverage.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      FC_PIN: 9097e2f90e66d2f6244209cb1c07f7120d17ec53
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Restore pinned Lean and Mathlib
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.elan
+            ${{ runner.temp }}/formal-conjectures
+          key: structural-pnp-v1-${{ runner.os }}-${{ env.FC_PIN }}
+      - name: Prepare original complexity model
+        shell: bash
+        run: |
+          set -euo pipefail
+          FC="$RUNNER_TEMP/formal-conjectures"
+          if [ ! -d "$FC/.git" ]; then
+            git init "$FC"
+            git -C "$FC" remote add origin https://github.com/google-deepmind/formal-conjectures.git
+            git -C "$FC" fetch --depth 1 origin "$FC_PIN"
+            git -C "$FC" checkout --detach FETCH_HEAD
+          fi
+          test "$(git -C "$FC" rev-parse HEAD)" = "$FC_PIN"
+          if [ ! -x "$HOME/.elan/bin/lean" ]; then
+            curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+            bash "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+          fi
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.elan/bin:$PATH"
+          cd "$FC"
+          lake exe cache get
+          lake build FormalConjectures.Millennium.PvsNP
+      - name: Verify forbidden vertex coverage
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat "$GITHUB_WORKSPACE/research/AllSATProofsIntegrated.lean" "$GITHUB_WORKSPACE/research/OrthogonalCoverage.lean" > "$RUNNER_TEMP/OrthogonalCoverageAudit.lean"
+          cd "$RUNNER_TEMP/formal-conjectures"
+          lake env lean "$RUNNER_TEMP/OrthogonalCoverageAudit.lean" 2>&1 | tee "$RUNNER_TEMP/orthogonal-coverage.txt"
+          python3 - <<'PY'
+          import re,os
+          from pathlib import Path
+          s=(Path(os.environ["RUNNER_TEMP"])/"orthogonal-coverage.txt").read_text()
+          for n in ["forbidden_vertex_exact","forbidden_union_exact","forbidden_union_card_bound","existence_from_forbidden_budget","existence_iff_noncoverage"]:
+              m=re.search(r"(?m)^'StructuralPNP\."+n+r"' (?:depends on axioms: \[([^\]]*)\]|does not depend on any axioms)$",s)
+              assert m,n
+              assert {x.strip() for x in (m.group(1) or "").split(",") if x.strip()} <= {"propext","Classical.choice","Quot.sound"},n
+              print("PASS",n)
+          assert "sorryAx" not in s
+          PY
+      - name: Save evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: orthogonal-coverage
+          path: ${{ runner.temp }}/orthogonal-coverage.txt
+          if-no-files-found: warn
