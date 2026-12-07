@@ -4,6 +4,7 @@ on:
     branches: [research/p-vs-np]
     paths:
       - 'research/OptimizedKSAT.lean'
+      - 'research/LogComponentReduction.lean'
       - 'research/StructuralPNP.lean'
       - 'research/StructuralReduction.lean'
       - 'research/AdaptiveSAT.lean'
@@ -61,19 +62,20 @@ jobs:
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/formal-conjectures"
-          cat "$GITHUB_WORKSPACE/research/StructuralPNP.lean" "$GITHUB_WORKSPACE/research/StructuralReduction.lean" "$GITHUB_WORKSPACE/research/AdaptiveSAT.lean" "$GITHUB_WORKSPACE/research/GeometricSAT.lean" "$GITHUB_WORKSPACE/research/ProjectedSAT.lean" "$GITHUB_WORKSPACE/research/OptimizedKSAT.lean" > "$RUNNER_TEMP/OptimizedIntegrated.lean"
+          cat "$GITHUB_WORKSPACE/research/StructuralPNP.lean" "$GITHUB_WORKSPACE/research/StructuralReduction.lean" "$GITHUB_WORKSPACE/research/AdaptiveSAT.lean" "$GITHUB_WORKSPACE/research/GeometricSAT.lean" "$GITHUB_WORKSPACE/research/ProjectedSAT.lean" "$GITHUB_WORKSPACE/research/OptimizedKSAT.lean" "$GITHUB_WORKSPACE/research/LogComponentReduction.lean" > "$RUNNER_TEMP/OptimizedIntegrated.lean"
           lake env lean "$RUNNER_TEMP/OptimizedIntegrated.lean" 2>&1 | tee "$RUNNER_TEMP/optimized-lean.txt"
           python3 - <<'PY'
           import os,re
           from pathlib import Path
           s=(Path(os.environ["RUNNER_TEMP"])/"optimized-lean.txt").read_text()
-          names=["fast_subsumes_sound","fast_insert_exact","fast_reduce_exact","fast_clean_exact","fast_components_exact","fast_cut_exact","fast_elim_exact","fast_solve_exact","optimized_ksat_exact","optimized_ksat_original","optimized_ksat_geometry","fast_pairs_bound","fast_raw_bound","fast_insert_length_le","fast_reduce_length_le","fast_reduce_checks_bound","fast_side_sum_bound","fast_pairs_quarter_bound"]
+          names=["fast_subsumes_sound","fast_insert_exact","fast_reduce_exact","fast_clean_exact","fast_components_exact","fast_cut_exact","fast_elim_exact","fast_solve_exact","optimized_ksat_exact","optimized_ksat_original","optimized_ksat_geometry","fast_pairs_bound","fast_raw_bound","fast_insert_length_le","fast_reduce_length_le","fast_reduce_checks_bound","fast_side_sum_bound","fast_pairs_quarter_bound","lc_plan_exact","lc_plan_mass","lc_round_exact","lc_round_mass","lc_reduce_exact","lc_reduce_mass","lc_output_exact","lc_output_mass","lc_scan_bound","lc_small_sound","lc_slots_bound","lc_output_slots","lc_mixing_obstruction"]
           for n in names:
               m=re.search(r"(?m)^'StructuralPNP\."+n+r"' (?:depends on axioms: \[([^\]]*)\]|does not depend on any axioms)$",s)
               assert m,n
               assert {x.strip() for x in (m.group(1) or "").split(",") if x.strip()} <= {"propext","Classical.choice","Quot.sound"},n
               print("PASS",n)
           assert "sorryAx" not in s
+          print("UNIVERSAL_LOG_COMPONENT_BOUND=UNPROVED")
           print("GENERAL_POLYNOMIAL_RUNTIME=UNPROVED")
           PY
       - name: Save evidence
