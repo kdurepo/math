@@ -2696,6 +2696,99 @@ theorem final_collapse_iff : P = NP ↔ UniversalPolyDecision := by
 #print axioms p_subset_np_explicit
 #print axioms final_collapse_iff
 
+/-! Uniform exact representation: discharge the representation obligation
+for every bounded verifier. The full prefix state space is finite, but
+may be exponential. Its existence is not a polynomial-time certificate. -/
+
+theorem words_mem_iff (n : Nat) (w : List Bool) :
+    w ∈ words n ↔ w.length ≤ n := by
+  induction n generalizing w with
+  | zero =>
+    cases w <;> simp [words]
+  | succ n ih =>
+    cases w with
+    | nil => simp [words]
+    | cons b w =>
+      cases b <;> simp [words, List.mem_append, List.mem_map, ih]
+
+theorem words_length_exact (n : Nat) :
+    (words n).length = treeNodes n := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    simp only [words, List.length_cons, List.length_append, List.length_map,
+      treeNodes, ih]
+    omega
+
+/-- Construct the states explicitly as all prefixes of bounded length.
+This closes exact representability for every predicate, not the time bound. -/
+theorem universal_bounded_representation (n : Nat) (R : List Bool → Bool) :
+    ∃ (k : Nat) (step : Fin k → Bool → Fin k) (out : Fin k → Bool) (s : Fin k),
+      (∀ w, w.length ≤ n → accepts step out s w = R w) ∧
+      k ≤ treeNodes n := by
+  classical
+  let B := (words n).toFinset
+  let S := {w : List Bool // w ∈ B}
+  letI : Fintype S := inferInstance
+  let k := Fintype.card S
+  let e : S ≃ Fin k := Fintype.equivFin S
+  have memB (w : List Bool) : w ∈ B ↔ w.length ≤ n := by
+    simpa [B] using words_mem_iff n w
+  let root : S := ⟨[], (memB []).2 (by simp)⟩
+  let step : Fin k → Bool → Fin k := fun a b =>
+    if h : (e.symm a).val ++ [b] ∈ B then
+      e ⟨(e.symm a).val ++ [b], h⟩
+    else e root
+  let out : Fin k → Bool := fun a => R (e.symm a).val
+  have run (w : List Bool) (u : S) (h : u.val.length + w.length ≤ n) :
+      (e.symm (w.foldl step (e u))).val = u.val ++ w := by
+    induction w generalizing u with
+    | nil => simp
+    | cons b w ih =>
+      have hb : u.val ++ [b] ∈ B := by
+        apply (memB _).2
+        simp only [List.length_append, List.length_cons, List.length_nil] at *
+        omega
+      let v : S := ⟨u.val ++ [b], hb⟩
+      have hs : step (e u) b = e v := by
+        simp [step, v, hb]
+      have hv : v.val.length + w.length ≤ n := by
+        change (u.val ++ [b]).length + w.length ≤ n
+        simp only [List.length_append, List.length_cons, List.length_nil] at *
+        omega
+      rw [List.foldl_cons, hs, ih v hv]
+      simp [v, List.append_assoc]
+  refine ⟨k, step, out, e root, ?_, ?_⟩
+  · intro w hw
+    have hr := run w root (by simpa [root] using hw)
+    change R (e.symm (w.foldl step (e root))).val = R w
+    rw [hr]
+    rfl
+  · have hc : k = B.card := by
+      change Fintype.card {w : List Bool // w ∈ B} = B.card
+      simp
+    rw [hc, ← words_length_exact n]
+    exact List.toFinset_card_le _
+
+/-- Connect the exact representation to the previously verified count
+and table equations without assuming representability. -/
+theorem universal_exact_table (n : Nat) (R : List Bool → Bool) :
+    ∃ (k : Nat) (step : Fin k → Bool → Fin k) (out : Fin k → Bool) (s : Fin k),
+      (table step out n)[s.val] = count n R ∧
+      (0 < (table step out n)[s.val] ↔
+        ∃ w : List Bool, w.length ≤ n ∧ R w = true) ∧
+      cells k n ≤ treeNodes n * (n+1) := by
+  obtain ⟨k, step, out, s, hr, hk⟩ := universal_bounded_representation n R
+  have ht := prior_table_exact_transport step out s n R hr
+  refine ⟨k, step, out, s, ht.1, ht.2.1, ?_⟩
+  rw [ht.2.2]
+  exact Nat.mul_le_mul_right _ hk
+
+#print axioms words_mem_iff
+#print axioms words_length_exact
+#print axioms universal_bounded_representation
+#print axioms universal_exact_table
+
 /-! Goal-directed backward reasoning, not proof by contradiction.
 This is a diagnostic of the actual final goal. It does not add a theorem or
 an axiom of P = NP. The previously unsuccessful refutation is superseded. -/
