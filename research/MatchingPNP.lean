@@ -26,7 +26,7 @@ theorem matching_decoder_preservation
 theorem matching_decoder_polytime_iff
     (D : (MatchingQuery → Nat) → List Bool → Bool) :
     IsPolyTime (D subdividedOracle) ↔ IsPolyTime (D matchingOracle) := by
-  rw [matching_decoder_preservation]
+  rw [matching_decoder_preservation D]
 
 theorem matching_verifier_transport
     (p : Polynomial Nat) (R : (List Bool × List Bool) → Bool)
