@@ -20,4 +20,5 @@ lefttosolve/support/StrongReductionAuto.lean
 research/ConnectedHybrid.lean
 research/ConnectedOfficialBridge.lean
 
+research/MatrixBellmanFord.lean
 lefttosolve/proofs/PvsNP.lean
