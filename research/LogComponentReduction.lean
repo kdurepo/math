@@ -2,7 +2,7 @@ namespace StructuralPNP
 
 abbrev LCFormula := List (RClause Nat)
 def lcSat (F : LCFormula) : Prop := ∃ a : Nat → Bool, cnfHolds a F
-def lcWeight (F : LCFormula) : Nat := cnfMass F + 1
+def lcWeight (F : LCFormula) : Nat := max 1 (cnfMass F)
 def lcMass (Fs : List LCFormula) : Nat := (Fs.map lcWeight).sum
 
 /-- Budgeted preprocessing: no unrestricted resolution. The weight
@@ -210,5 +210,22 @@ theorem lc_mixing_obstruction (A B : LCFormula) (x y : Nat)
 #print axioms lc_slots_bound
 #print axioms lc_output_slots
 #print axioms lc_mixing_obstruction
+
+/-- All positive and all negative triples on n distinct variables. -/
+def lcDense (n : Nat) : LCFormula :=
+  (List.range n).flatMap fun i =>
+    (List.range n).flatMap fun j =>
+      (List.range n).flatMap fun k =>
+        if i < j ∧ j < k then
+          [[(i,true),(j,true),(k,true)],[(i,false),(j,false),(k,false)]]
+        else []
+
+/-- Regression cases: a split is allowed and a dense formula can stop. -/
+example : lcPlan [[(0,true)],[(1,false)]] =
+    [[[(0,true)]],[[(1,false)]]] := by decide
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 2000000 in
+example : lcPlan (lcDense 5) = [lcDense 5] := by decide
 
 end StructuralPNP
