@@ -92,7 +92,9 @@ jobs:
               "matching_certificate_from_prior_general_cnf","matching_certificate_from_prior_universal",
               "matching_certificate_iff_prior_universal", "prior_witness_cnf_correct",
               "prior_witness_cnf_decision","prior_witness_runtime_iff",
-              "prior_general_cnf_from_witness_runtime","prior_witness_runtime_to_p_eq_np"]]
+              "prior_general_cnf_from_witness_runtime","prior_witness_runtime_to_p_eq_np",
+              "final_witness_decision_eq","final_witness_decision_correct",
+              "final_witness_false_decision","final_witness_calls_false","final_short_circuit_transport"]]
           allowed = {"propext","Classical.choice","Quot.sound"}
           for n in names:
               m = re.search(r"(?m)^'"+re.escape(n)+r"' (?:depends on axioms: \[([^\]]*)\]|does not depend on any axioms)$",s)
@@ -113,9 +115,9 @@ jobs:
           open ComplexityTheory
           set_option maxHeartbeats 400000 in
           theorem unconditional_matching_p_eq_np : P = NP := by
-            apply prior_witness_runtime_to_p_eq_np
+            apply final_collapse_iff.mpr
             intro p R hR
-            rw [prior_witness_cnf_decision p R]
+            apply final_short_circuit_transport p R
             trace_state
             exact?
           #print axioms unconditional_matching_p_eq_np
