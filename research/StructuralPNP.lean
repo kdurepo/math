@@ -3007,4 +3007,61 @@ example : True := by
     Lean.Elab.Tactic.setGoals saved
   trivial
 
+
+/-! Final integrated audit. All components are applications of the existing
+audited theorems, with their original assumptions and cost models preserved. -/
+
+/-- A single certificate for arbitrary finite CNF: all solver decisions,
+exact counting/projection, a finite table, and the previous work bounds. -/
+theorem final_integrated_general_sat (F : List (RClause Nat)) :
+    (generalSAT F = true ↔ ∃ a : Nat → Bool, cnfHolds a F) ∧
+    (generalSATReduced F = true ↔ 0 < count (dpVariables F).length (cnfWord F)) ∧
+    (branchGeneralSAT F = true ↔ 0 < count (dpVariables F).length (cnfWord F)) ∧
+    (paperReuseGeneralSAT F = true ↔ 0 < count (dpVariables F).length (cnfWord F)) ∧
+    (paperReuseGeneralSAT F = false ↔ ¬ ∃ a : Nat → Bool, cnfHolds a F) ∧
+    count (dpVariables F).length (cnfWord F) =
+      projectBits (dpVariables F).length (fun w => if cnfWord F w then 1 else 0) [] ∧
+    (dpVariables F).length ≤ cnfMass F ∧
+    branchStackMass (dpVariables F) F ≤ (cnfMass F+1)*cnfMass F ∧
+    paperReuseCharge (dpVariables F) F ≤
+      paperReuseVisits (dpVariables F) F * massCost (cnfMass F) ∧
+    dpTotalWork F ≤ massCost (cnfMass F) + 1 +
+      cnfMass F * massCost (dpPeak (dpVariables F) F) ∧
+    (∃ (k : Nat) (step : Fin k → Bool → Fin k) (out : Fin k → Bool) (s : Fin k),
+      (table step out (dpVariables F).length)[s.val] =
+        count (dpVariables F).length (cnfWord F) ∧
+      cells k (dpVariables F).length ≤
+        treeNodes (dpVariables F).length * ((dpVariables F).length+1)) := by
+  have ha := cnf_word_all_deciders F
+  have hb := prior_cnf_all_paths F
+  obtain ⟨k, step, out, s, hc, _, hcells⟩ :=
+    universal_exact_table (dpVariables F).length (cnfWord F)
+  exact ⟨general_sat_correct F, ha.2.1, ha.2.2.1, ha.2.2.2.1, hb.2.1,
+    cnf_word_count_projection F, ha.2.2.2.2, hb.2.2.2.1,
+    hb.2.2.2.2.1, hb.2.2.2.2.2, ⟨k, step, out, s, hc, hcells⟩⟩
+
+/-- The exact remaining machine-certificate condition, stated as a uniform
+existence theorem for polynomial-time decision procedures. This is an
+equivalence, not an assertion that the right-hand condition holds. -/
+theorem final_integrated_complexity_iff :
+    P = NP ↔
+      ∀ (p : Polynomial Nat) (R : (List Bool × List Bool) → Bool),
+        IsPolyTime R →
+        ∃ D : List Bool → Bool, IsPolyTime D ∧
+          ∀ x, D x = true ↔
+            ∃ w : List Bool, w.length ≤ p.eval x.length ∧ R (x,w) = true := by
+  rw [final_collapse_iff]
+  constructor
+  · intro h p R hR
+    refine ⟨(fun x => decide (0 < count (p.eval x.length) (fun w => R (x,w)))),
+      h p R hR, ?_⟩
+    intro x
+    rw [decide_eq_true_eq, count_pos]
+  · intro h p R hR
+    obtain ⟨D, hD, hcorrect⟩ := h p R hR
+    exact exact_decider_transport p R D hD hcorrect
+
+#print axioms final_integrated_general_sat
+#print axioms final_integrated_complexity_iff
+
 end StructuralPNP
