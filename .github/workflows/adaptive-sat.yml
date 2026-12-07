@@ -1,0 +1,113 @@
+name: Adaptive general SAT to P equals NP
+on:
+  push:
+    branches: [research/p-vs-np]
+    paths:
+      - 'research/adaptive_sat.py'
+      - 'research/AdaptiveSAT.lean'
+      - 'research/StructuralReduction.lean'
+      - 'research/StructuralPNP.lean'
+      - '.github/workflows/adaptive-sat.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      FC_PIN: 9097e2f90e66d2f6244209cb1c07f7120d17ec53
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Execute Python algorithm against independent brute force
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 research/adaptive_sat.py | tee "$RUNNER_TEMP/adaptive-python.txt"
+      - name: Restore pinned Lean and Mathlib
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.elan
+            ${{ runner.temp }}/formal-conjectures
+          key: structural-pnp-v1-${{ runner.os }}-${{ env.FC_PIN }}
+      - name: Prepare original complexity model
+        shell: bash
+        run: |
+          set -euo pipefail
+          FC="$RUNNER_TEMP/formal-conjectures"
+          if [ ! -d "$FC/.git" ]; then
+            git init "$FC"
+            git -C "$FC" remote add origin https://github.com/google-deepmind/formal-conjectures.git
+            git -C "$FC" fetch --depth 1 origin "$FC_PIN"
+            git -C "$FC" checkout --detach FETCH_HEAD
+          fi
+          test "$(git -C "$FC" rev-parse HEAD)" = "$FC_PIN"
+          if [ ! -x "$HOME/.elan/bin/lean" ]; then
+            curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+            bash "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+          fi
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.elan/bin:$PATH"
+          cd "$FC"
+          lake exe cache get
+          lake build FormalConjecturesForMathlib.Computability.Complexity
+      - name: Verify universal adaptive SAT correctness and axioms
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/formal-conjectures"
+          cat "$GITHUB_WORKSPACE/research/StructuralPNP.lean" "$GITHUB_WORKSPACE/research/StructuralReduction.lean" "$GITHUB_WORKSPACE/research/AdaptiveSAT.lean" > "$RUNNER_TEMP/AdaptiveIntegrated.lean"
+          lake env lean "$RUNNER_TEMP/AdaptiveIntegrated.lean" 2>&1 | tee "$RUNNER_TEMP/adaptive-audit.txt"
+          python3 - <<'PY'
+          import os,re
+          from pathlib import Path
+          s=(Path(os.environ["RUNNER_TEMP"])/"adaptive-audit.txt").read_text()
+          for n in ["adaptive_step_correct","adaptive_solve_correct","adaptive_general_correct","adaptive_agrees_with_original","adaptive_final_transport","adaptive_conditional_collapse"]:
+              m=re.search(r"(?m)^'StructuralPNP\."+n+r"' (?:depends on axioms: \[([^\]]*)\]|does not depend on any axioms)$",s)
+              assert m,n
+              assert {x.strip() for x in (m.group(1) or "").split(",") if x.strip()} <= {"propext","Classical.choice","Quot.sound"},n
+              print("PASS",n)
+          assert "sorryAx" not in s
+          PY
+      - name: Require actual unconditional P equals NP machine certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/formal-conjectures"
+          cp "$RUNNER_TEMP/AdaptiveIntegrated.lean" "$RUNNER_TEMP/AdaptiveFinal.lean"
+          cat >> "$RUNNER_TEMP/AdaptiveFinal.lean" <<'LEAN'
+          namespace StructuralPNP
+          open ComplexityTheory
+          set_option maxHeartbeats 800000 in
+          theorem ADAPTIVE_FINAL_P_EQ_NP : P = NP := by
+            apply adaptive_conditional_collapse
+            intro p R hR
+            trace_state
+            exact?
+          #print axioms ADAPTIVE_FINAL_P_EQ_NP
+          end StructuralPNP
+          LEAN
+          lake env lean "$RUNNER_TEMP/AdaptiveFinal.lean" 2>&1 | tee "$RUNNER_TEMP/adaptive-final.txt"
+          python3 - <<'PY'
+          import os,re
+          from pathlib import Path
+          s=(Path(os.environ["RUNNER_TEMP"])/"adaptive-final.txt").read_text()
+          assert "sorryAx" not in s
+          m=re.search(r"(?m)^'StructuralPNP.ADAPTIVE_FINAL_P_EQ_NP' (?:depends on axioms: \[([^\]]*)\]|does not depend on any axioms)$",s)
+          assert m
+          assert {x.strip() for x in (m.group(1) or "").split(",") if x.strip()} <= {"propext","Classical.choice","Quot.sound"}
+          print("PASS unconditional P = NP")
+          PY
+      - name: Save all evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: adaptive-sat-audit
+          path: |
+            ${{ runner.temp }}/adaptive-python.txt
+            ${{ runner.temp }}/adaptive-audit.txt
+            ${{ runner.temp }}/adaptive-final.txt
+          if-no-files-found: warn
