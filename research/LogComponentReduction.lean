@@ -26,7 +26,7 @@ theorem lc_plan_exact (F : LCFormula) :
   unfold lcPlan
   dsimp only
   split
-  · simpa only [List.mem_singleton, forall_eq] using fast_clean_sat F
+  · simpa only [lcSat, List.mem_singleton, forall_eq] using fast_clean_sat F
   · split
     · rename_i h
       have hs := h.1
@@ -36,7 +36,7 @@ theorem lc_plan_exact (F : LCFormula) :
       simpa [lcSat] using fast_cut_exact F hd
     · split
       · split
-        · simpa only [List.mem_singleton, forall_eq] using
+        · simpa only [lcSat, List.mem_singleton, forall_eq] using
             (fast_clean_sat (fastElim (fastPivot F) F)).trans
               (fast_elim_exact (fastPivot F) F)
         · simp
@@ -104,12 +104,12 @@ def lcOutput (F : LCFormula) : List LCFormula :=
 
 theorem lc_output_exact (F : LCFormula) :
     (∀ G ∈ lcOutput F, lcSat G) ↔ lcSat F := by
-  simpa only [List.mem_singleton,forall_eq] using
+  simpa only [lcOutput,List.mem_singleton,forall_eq] using
     lc_reduce_exact (dpVariables F).length [F]
 
 theorem lc_output_mass (F : LCFormula) :
     lcMass (lcOutput F) ≤ lcWeight F := by
-  simpa [lcMass] using lc_reduce_mass (dpVariables F).length [F]
+  simpa [lcOutput,lcMass] using lc_reduce_mass (dpVariables F).length [F]
 
 /-- Aggregate materialized input weight scanned over all rounds.
 This is a size accounting model, not a Turing machine step count. -/
