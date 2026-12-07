@@ -80,12 +80,30 @@ FormalConjectures.Millennium.PvsNP`까지 끝난 상태여야 한다. CI는 같�
 `$RUNNER_TEMP/formal-conjectures`에 준비하고, 이전 워크플로우들이 쓰던 캐시 키
 (`structural-pnp-v1-<os>-<pin>`)를 그대로 재사용한다.
 
+## 검증 결과
+
+2026-12-07 실행 [47823521876](https://github.com/kdurepo/math/actions/runs/47823521876)에서
+두 잡 모두 `success`:
+
+* `P vs NP artifact` — 정적 게이트 `{"ok": true}`, 컴파일 83초, 감사 11건 전부
+  `[Classical.choice, Quot.sound, propext]`. `sorryAx` 0건, Lean error 0건.
+* `Strong reduction support files` — 두 파일 게이트 통과, 감사 9건. 가장 깨끗한 것부터
+  `StrongReduction.unitChain_satisfiable -> []`(공리 0개), `unitChain_restricted_poly`·
+  `costPath`·`strongReduce_sat`·`unitChain_unconditional_poly` 등은 `[propext, Quot.sound]`,
+  `StrongReductionAuto`의 `unitChain_*` 계열은 `[Classical.choice, Quot.sound, propext]`.
+
 ## 이번 정리에서 바뀐 것
 
 * 워크플로우 28개 → 2개: `lefttosolve-lean-verify.yml`(Lean 검증)과 `test.yml`(main용
-  파이썬 SAT 정확성 테스트, 초록불 유지). 나머지 27개는 이 브랜치에서 삭제했다. 파일은
-  `main` 브랜치와 git 이력에 그대로 남아 있다.
-* `research/AllSATProofsIntegrated.lean`에서 진단용 `example : True` 블록 6개(총 136줄)를
+  파이썬 SAT 정확성 테스트, 초록불 유지). 나머지 27개는 이 브랜치에서 **비활성화**했다
+  (`disabled_manually`, `gh workflow disable`).
+* 워크플로우 파일 자체는 웹 UI에서 한 번 설치해야 한다. 이 저장소에 푸시하는 GitHub App에
+  `workflows` 권한이 없어서 `.github/workflows/` 아래 파일의 추가·삭제를 푸시로 할 수 없기
+  때문이다. 그래서 내용이 같은 사본을 `lefttosolve/lefttosolve-lean-verify.yml`에 두었고,
+  웹 UI에서 `.github/workflows/lefttosolve-lean-verify.yml`로 한 번 붙여넣으면 된다. 같은
+  이유로 27개 파일의 **삭제**도 아직 커밋할 수 없다 — 권한이 있는 세션(웹 UI 또는 로컬
+  git)에서 지우면 되고, 그때까지는 비활성 상태로 실행되지 않는다.
+* `research/AllSATProofsIntegrated.lean`에서 진단용 `example : True` 블록 6개(주석 포함 147줄)를
   제거했다. `run_tac` + `Lean.Elab.Tactic`으로 목표를 조작하고 `trace`로 문자열을 찍던
   블록으로, 어떤 정리도 증명하지 않으며(전부 `trivial`로 끝난다) 게이트가 금지하는 수단을
   쓰고 있었다. 제거로 컴파일 시간도 줄었다.
