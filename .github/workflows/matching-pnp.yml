@@ -1,0 +1,138 @@
+name: Matching to P versus NP
+on:
+  push:
+    branches: [research/p-vs-np]
+    paths:
+      - 'research/MatchingPNP.lean'
+      - 'research/StructuralPNP.lean'
+      - '.github/workflows/matching-pnp.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      FC_PIN: 9097e2f90e66d2f6244209cb1c07f7120d17ec53
+      OMA_PIN: bbebac7841fa8e91f9b06d5bbee40d0da6b72319
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Restore pinned Lean and Mathlib
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.elan
+            ${{ runner.temp }}/formal-conjectures
+          key: structural-pnp-v1-${{ runner.os }}-${{ env.FC_PIN }}
+      - name: Prepare original complexity model
+        shell: bash
+        run: |
+          set -euo pipefail
+          FC="$RUNNER_TEMP/formal-conjectures"
+          if [ ! -d "$FC/.git" ]; then
+            git init "$FC"
+            git -C "$FC" remote add origin https://github.com/google-deepmind/formal-conjectures.git
+            git -C "$FC" fetch --depth 1 origin "$FC_PIN"
+            git -C "$FC" checkout --detach FETCH_HEAD
+          fi
+          test "$(git -C "$FC" rev-parse HEAD)" = "$FC_PIN"
+          if [ ! -x "$HOME/.elan/bin/lean" ]; then
+            curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+            bash "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+          fi
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.elan/bin:$PATH"
+          cd "$FC"
+          lake exe cache get
+          lake build FormalConjecturesForMathlib.Computability.Complexity
+      - name: Import accepted proof and its exact original target
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="https://raw.githubusercontent.com/lefttosolve2/open-math-agents/$OMA_PIN"
+          curl -fsSL "$BASE/statements/mo-448115.lean" -o "$RUNNER_TEMP/MatchingStatement.lean"
+          curl -fsSL "$BASE/proofs/mo-448115.lean" -o "$RUNNER_TEMP/MatchingAccepted.lean"
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          tmp = Path(os.environ["RUNNER_TEMP"])
+          repo = Path(os.environ["GITHUB_WORKSPACE"])
+          st = (tmp / "MatchingStatement.lean").read_text()
+          pr = (tmp / "MatchingAccepted.lean").read_text()
+          head = "theorem OMA.solution : type_of% @OMA.S_mo_448115.main := by"
+          assert pr.count(head) == 1
+          i = st.index("theorem main :")
+          j = st.index(" := by", i)
+          target = st[i+len("theorem main :"):j].strip()
+          definitions = re.sub(r"(?m)^import [^\n]+\n", "", st[:i])
+          proof = re.sub(r"(?m)^import [^\n]+\n", "", pr).replace(head, "theorem OMA.solution : " + target + " := by")
+          assert not re.search(r"\b(sorry|admit)\b", proof)
+          out = (repo / "research/StructuralPNP.lean").read_text()
+          out += "\n" + definitions + "\nend OMA.S_mo_448115\n\n" + proof
+          out += "\n#print axioms OMA.solution\n"
+          out += "\n" + (repo / "research/MatchingPNP.lean").read_text()
+          (tmp / "MatchingIntegrated.lean").write_text(out)
+          PY
+      - name: Kernel-check matching proof and complexity bridge
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/formal-conjectures"
+          lake env lean "$RUNNER_TEMP/MatchingIntegrated.lean" 2>&1 | tee "$RUNNER_TEMP/matching-audit.txt"
+          python3 - <<'PY'
+          import os,re
+          from pathlib import Path
+          s = (Path(os.environ["RUNNER_TEMP"]) / "matching-audit.txt").read_text()
+          names = ["OMA.solution"] + ["StructuralPNP."+x for x in [
+              "matching_oracles_equal","matching_decoder_preservation","matching_decoder_polytime_iff",
+              "matching_verifier_transport","matching_certificate_to_universal","matching_certificate_to_p_eq_np"]]
+          allowed = {"propext","Classical.choice","Quot.sound"}
+          for n in names:
+              m = re.search(r"(?m)^'"+re.escape(n)+r"' (?:depends on axioms: \[([^\]]*)\]|does not depend on any axioms)$",s)
+              assert m, n
+              axioms = {x.strip() for x in (m.group(1) or "").split(",") if x.strip()}
+              assert axioms <= allowed, (n, axioms)
+              print("PASS",n)
+          assert "sorryAx" not in s
+          PY
+      - name: Require unconditional P equals NP proof
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/formal-conjectures"
+          cp "$RUNNER_TEMP/MatchingIntegrated.lean" "$RUNNER_TEMP/MatchingFinal.lean"
+          cat >> "$RUNNER_TEMP/MatchingFinal.lean" <<'LEAN'
+          namespace StructuralPNP
+          open ComplexityTheory
+          set_option maxHeartbeats 400000 in
+          theorem unconditional_matching_p_eq_np : P = NP := by
+            apply matching_certificate_to_p_eq_np
+            first
+            | solve_by_elim
+            | exact?
+          #print axioms unconditional_matching_p_eq_np
+          end StructuralPNP
+          LEAN
+          lake env lean "$RUNNER_TEMP/MatchingFinal.lean" 2>&1 | tee "$RUNNER_TEMP/matching-final.txt"
+          python3 - <<'PY'
+          import os,re
+          from pathlib import Path
+          s = (Path(os.environ["RUNNER_TEMP"]) / "matching-final.txt").read_text()
+          assert "sorryAx" not in s
+          m = re.search(r"(?m)^'StructuralPNP.unconditional_matching_p_eq_np' (?:depends on axioms: \[([^\]]*)\]|does not depend on any axioms)$",s)
+          assert m
+          assert {x.strip() for x in (m.group(1) or "").split(",") if x.strip()} <= {"propext","Classical.choice","Quot.sound"}
+          print("PASS unconditional P = NP")
+          PY
+      - name: Save all verification logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: matching-pnp-audit
+          path: |
+            ${{ runner.temp }}/matching-audit.txt
+            ${{ runner.temp }}/matching-final.txt
+          if-no-files-found: warn
