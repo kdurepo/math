@@ -1,0 +1,108 @@
+name: Official final target preflight
+on:
+  push:
+    branches: [research/p-vs-np]
+    paths:
+      - 'research/AllSATProofsIntegrated.lean'
+      - 'research/LeftToSolveReductions.lean'
+      - 'research/LeftToSolveStreaming.lean'
+      - 'research/PositiveConditions.lean'
+      - 'research/SevenOfficialSteps.lean'
+      - 'research/OfficialDescendantBridges.lean'
+      - 'research/OrthogonalConversionCost.lean'
+      - 'research/OrthogonalCoverage.lean'
+      - '.github/workflows/official-final-preflight.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      FC_PIN: 9097e2f90e66d2f6244209cb1c07f7120d17ec53
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Restore pinned Lean and Mathlib
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.elan
+            ${{ runner.temp }}/formal-conjectures
+          key: structural-pnp-v1-${{ runner.os }}-${{ env.FC_PIN }}
+      - name: Prepare original complexity model
+        shell: bash
+        run: |
+          set -euo pipefail
+          FC="$RUNNER_TEMP/formal-conjectures"
+          if [ ! -d "$FC/.git" ]; then
+            git init "$FC"
+            git -C "$FC" remote add origin https://github.com/google-deepmind/formal-conjectures.git
+            git -C "$FC" fetch --depth 1 origin "$FC_PIN"
+            git -C "$FC" checkout --detach FETCH_HEAD
+          fi
+          test "$(git -C "$FC" rev-parse HEAD)" = "$FC_PIN"
+          if [ ! -x "$HOME/.elan/bin/lean" ]; then
+            curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+            bash "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+          fi
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.elan/bin:$PATH"
+          cd "$FC"
+          lake exe cache get
+          lake build FormalConjectures.Millennium.PvsNP
+      - name: Compile all latest verified bridges and coverage
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/research"
+          cat AllSATProofsIntegrated.lean LeftToSolveReductions.lean LeftToSolveStreaming.lean PositiveConditions.lean SevenOfficialSteps.lean OfficialDescendantBridges.lean OrthogonalConversionCost.lean OrthogonalCoverage.lean > "$RUNNER_TEMP/OfficialFinal.lean"
+          cd "$RUNNER_TEMP/formal-conjectures"
+          lake env lean "$RUNNER_TEMP/OfficialFinal.lean" 2>&1 | tee "$RUNNER_TEMP/final-preflight-base.txt"
+          if grep -q sorryAx "$RUNNER_TEMP/final-preflight-base.txt"; then exit 1; fi
+      - name: Check exact official disproof declaration
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat >> "$RUNNER_TEMP/OfficialFinal.lean" <<'LEAN'
+
+          open ComplexityTheory StructuralPNP IntegratedResearch in
+          set_option maxHeartbeats 2000000 in
+          theorem OMA.disproof : ¬ (type_of% @ComplexityTheory.P_ne_NP) := by
+            intro h_ne
+            apply h_ne
+            first
+            | exact?
+            | apply PNP_FROM_PROJECTED_CERTIFICATE
+              exact?
+            | apply positive_a_iff.mp
+              intro p R hR
+              exact?
+            | apply positive_conditions_iff_collapse.mp
+              exact?
+
+          #print axioms OMA.disproof
+          LEAN
+          cd "$RUNNER_TEMP/formal-conjectures"
+          lake env lean "$RUNNER_TEMP/OfficialFinal.lean" 2>&1 | tee "$RUNNER_TEMP/final-preflight-target.txt"
+          python3 - <<'PY'
+          import os,re
+          from pathlib import Path
+          s=(Path(os.environ["RUNNER_TEMP"])/"final-preflight-target.txt").read_text()
+          m=re.search(r"(?m)^'OMA\.disproof' (?:depends on axioms: \[([^\]]*)\]|does not depend on any axioms)$",s)
+          assert m
+          assert {x.strip() for x in (m.group(1) or "").split(",") if x.strip()} <= {"propext","Classical.choice","Quot.sound"}
+          assert "sorryAx" not in s
+          print("PASS OMA.disproof")
+          PY
+      - name: Save preflight evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: official-final-preflight
+          path: |
+            ${{ runner.temp }}/final-preflight-base.txt
+            ${{ runner.temp }}/final-preflight-target.txt
+          if-no-files-found: warn
