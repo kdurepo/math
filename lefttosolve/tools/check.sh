@@ -34,6 +34,28 @@ AUDIT_MAIN=(
   MatrixBellmanFord.example_sat
   MatrixBellmanFord.sat_transport
   MatrixBellmanFord.composed_cost
+  MatrixBellmanFord.EdgeGraph.relax_apply_self
+  MatrixBellmanFord.EdgeGraph.relax_self_sat
+  MatrixBellmanFord.EdgeGraph.relax_preserves
+  MatrixBellmanFord.EdgeGraph.relaxAll_le
+  MatrixBellmanFord.EdgeGraph.walk_bound
+  MatrixBellmanFord.EdgeGraph.walk_satVal
+  MatrixBellmanFord.EdgeGraph.no_negative_cycle
+  MatrixBellmanFord.EdgeGraph.fixpoint_sat
+  MatrixBellmanFord.EdgeGraph.passes_length
+  MatrixBellmanFord.EdgeGraph.encodeDC_sat_iff
+  MatrixBellmanFord.EdgeGraph.bf_and_fw_cost
+  MatrixBellmanFord.TwoSAT.Clause.sat_iff_edges
+  MatrixBellmanFord.TwoSAT.mem_implEdges
+  MatrixBellmanFord.TwoSAT.implEdges_length
+  MatrixBellmanFord.TwoSAT.formula_iff_edges
+  MatrixBellmanFord.TwoSAT.sat_imp_walk
+  MatrixBellmanFord.TwoSAT.unsat_of_complement_walks
+  MatrixBellmanFord.TwoSAT.sat_imp_consistent
+  MatrixBellmanFord.Floyd.step_closed
+  MatrixBellmanFord.Floyd.closed_potential
+  MatrixBellmanFord.Floyd.run_le
+  MatrixBellmanFord.Floyd.triple_loop_cost
   IntegratedResearch.conditional_disproof_projected_certificate
   IntegratedResearch.conditional_disproof_positive_conditions
   IntegratedResearch.conditional_disproof_summary
