@@ -7,6 +7,7 @@ on:
       - 'research/LeftToSolveReductions.lean'
       - 'research/LeftToSolveStreaming.lean'
       - 'research/PositiveConditions.lean'
+      - 'research/SevenOfficialSteps.lean'
       - '.github/workflows/left-to-solve-streaming.yml'
   workflow_dispatch:
 permissions:
@@ -53,14 +54,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cat "$GITHUB_WORKSPACE/research/AllSATProofsIntegrated.lean" "$GITHUB_WORKSPACE/research/LeftToSolveReductions.lean" "$GITHUB_WORKSPACE/research/LeftToSolveStreaming.lean" "$GITHUB_WORKSPACE/research/PositiveConditions.lean" > "$RUNNER_TEMP/ReductionBridge.lean"
+          cat "$GITHUB_WORKSPACE/research/AllSATProofsIntegrated.lean" "$GITHUB_WORKSPACE/research/LeftToSolveReductions.lean" "$GITHUB_WORKSPACE/research/LeftToSolveStreaming.lean" "$GITHUB_WORKSPACE/research/PositiveConditions.lean" "$GITHUB_WORKSPACE/research/SevenOfficialSteps.lean" > "$RUNNER_TEMP/ReductionBridge.lean"
           cd "$RUNNER_TEMP/formal-conjectures"
           lake env lean "$RUNNER_TEMP/ReductionBridge.lean" 2>&1 | tee "$RUNNER_TEMP/reduction-bridge.txt"
           python3 - <<'PY'
           import os,re
           from pathlib import Path
           s=(Path(os.environ["RUNNER_TEMP"])/"reduction-bridge.txt").read_text()
-          names=["r1_h1","r2_h1","r4_h2","r1_excluded_by_certificate","r2_excluded_by_certificate","r4_excluded_by_certificate","connected_separation_routes","r2_h2","r2_h3_implies_separation","r2_h3_excluded_by_collapse","r2_h3_excluded_by_uniform_certificate","all_three_routes","all_remaining_steps_excluded","positive_a_iff","np_decision_from_a","positive_b_from_a","positive_c_from_a","positive_a_excludes_r1","positive_b_excludes_r2","positive_conditions_iff_collapse","positive_conditions_iff_certificate","positive_from_certificate","FINAL_FROM_13","final_positive_and_routes"]
+          names=["r1_h1","r2_h1","r4_h2","r1_excluded_by_certificate","r2_excluded_by_certificate","r4_excluded_by_certificate","connected_separation_routes","r2_h2","r2_h3_implies_separation","r2_h3_excluded_by_collapse","r2_h3_excluded_by_uniform_certificate","all_three_routes","all_remaining_steps_excluded","positive_a_iff","np_decision_from_a","positive_b_from_a","positive_c_from_a","positive_a_excludes_r1","positive_b_excludes_r2","positive_conditions_iff_collapse","positive_conditions_iff_certificate","positive_from_certificate","FINAL_FROM_13","final_positive_and_routes","fixed_length_positive_iff","streaming_positive_iff","inversion_positive_excludes_one_way","seven_steps_from_a","seven_steps_exclude_routes"]
           for n in names:
               m=re.search(r"(?m)^'IntegratedResearch\."+n+r"' (?:depends on axioms: \[([^\]]*)\]|does not depend on any axioms)$",s)
               assert m,n
