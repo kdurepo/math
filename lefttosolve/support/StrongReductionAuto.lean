@@ -675,7 +675,7 @@ theorem one_le_pow {a : Nat} (h : 1 ≤ a) (k : Nat) : 1 ≤ a ^ k := by
   rwa [Nat.one_pow] at h1
 
 theorem le_pow_succ_self {a : Nat} (h : 1 ≤ a) : ∀ k : Nat, a ≤ a ^ (k + 1)
-  | 0 => by rw [Nat.pow_one]; exact Nat.le_refl a
+  | 0 => by rw [Nat.pow_one] <;> exact Nat.le_refl a
   | k + 1 => by
       have ih := le_pow_succ_self h k
       have hstep : a ^ (k + 1) ≤ a ^ (k + 1) * a := by
