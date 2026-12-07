@@ -90,3 +90,31 @@ theorem positive_from_certificate (h : ProjectedUniformCertificate) :
 #print axioms positive_conditions_iff_certificate
 #print axioms positive_from_certificate
 end IntegratedResearch
+
+namespace IntegratedResearch
+open ComplexityTheory StructuralPNP
+
+theorem FINAL_FROM_13 :
+    ProjectedUniformCertificate ↔
+    (P = NP ∧
+    ¬ OMA.R_ComplexityTheory_P_ne_NP_R1.H2 ∧
+    ¬ OMA.R_ComplexityTheory_P_ne_NP_R2.H3 ∧
+    ¬ OMA.R_ComplexityTheory_P_ne_NP_R4.H1) := by
+  constructor
+  · intro h
+    exact ⟨PNP_FROM_PROJECTED_CERTIFICATE h,
+           all_remaining_steps_excluded h⟩
+  · intro h
+    exact FINAL_PNP_IFF_PROJECTED_CERTIFICATE.mp h.1
+
+theorem final_positive_and_routes :
+    (PositiveA ∧ PositiveB ∧ PositiveC) ↔
+    (P = NP ∧
+    ¬ OMA.R_ComplexityTheory_P_ne_NP_R1.H2 ∧
+    ¬ OMA.R_ComplexityTheory_P_ne_NP_R2.H3 ∧
+    ¬ OMA.R_ComplexityTheory_P_ne_NP_R4.H1) :=
+  positive_conditions_iff_certificate.trans FINAL_FROM_13
+
+#print axioms FINAL_FROM_13
+#print axioms final_positive_and_routes
+end IntegratedResearch
