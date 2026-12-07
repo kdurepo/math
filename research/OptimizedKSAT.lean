@@ -223,12 +223,15 @@ theorem fast_solve_exact (fuel : Nat) (F : List (RClause Nat)) :
         simpa [clauseHolds] using ha [] he
       simp [he,hn]
     · by_cases hz : G.isEmpty = true
-      · have hg : G = [] := List.isEmpty_iff.mp hz
+      · have hg : G = [] := by
+          cases hG : G with
+          | nil => rfl
+          | cons c cs => simp [hG] at hz
         simp [hg,cnfHolds]
       · by_cases hs : fastSplitOK (fastLeft G) (fastRight G) = true
         · have hd : fastDisjoint (fastLeft G) (fastRight G) = true := by
             simp only [fastSplitOK,Bool.and_eq_true] at hs
-            exact hs.2
+            tauto
           simpa only [if_neg he,if_neg hz,if_pos hs,Bool.and_eq_true,ih] using fast_cut_exact G hd
         · simpa only [if_neg he,if_neg hz,if_neg hs,ih] using fast_elim_exact (fastPivot G) G
 
