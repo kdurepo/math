@@ -1,5 +1,5 @@
 /-
-Erdős–Gyárfás probe (Erdős problem 64), machine-checked finite cases.
+Erdős–Gyárfás probe (Erdős problem 64), machine-checked finite facts.
 
 Target (formal-conjectures, pinned commit 9097e2f, module
 `FormalConjectures.ErdosProblems.«64»`):
@@ -9,20 +9,23 @@ Target (formal-conjectures, pinned commit 9097e2f, module
           G.minDegree ≥ 3 → ∃ (k : ℕ) (v : V) (c : G.Walk v v),
               k ≥ 2 ∧ c.IsCycle ∧ c.length = 2^k
 
-A counterexample is a finite graph with minimum degree at least 3 that has no
-cycle of length 4, 8, 16, 32, ... . This file checks three finite statements by
-kernel evaluation (`decide`), with no imports and no axioms:
+A counterexample is a finite graph with minimum degree at least 3 and no cycle
+of length 4, 8, 16, 32, ... .  This file checks, by kernel evaluation
+(`decide`, no imports, no axioms):
 
-  `probe_five`, `probe_six`  every graph on 5 (resp. 6) labelled vertices with
-      minimum degree at least 3 contains a 4-cycle, so the conjecture holds at
-      n <= 6 (an 8-cycle needs 8 vertices).  The Python enumeration in
-      downloads/erdos_64_solve.py finds 26 such graphs at n = 5 and 1858 at
-      n = 6, and no 4/8-free graph with minimum degree 3 up to n = 9.
+  `probe_four`              every graph on 4 vertices with minimum degree at
+                            least 3 contains a 4-cycle (only K₄ qualifies).
   `petersen_no_four_cycle`  the Petersen graph is 3-regular and has no
-      4-cycle, so it is the first candidate to inspect.
+                            4-cycle, so it is the first candidate to inspect.
   `petersen_eight_cycle`    it does contain the 8-cycle 0-1-2-3-4-9-7-5-0,
-      which is why the smallest 3-regular graph of girth 5 is not a
-      counterexample.
+                            which is why the smallest 3-regular graph of girth
+                            5 is not a counterexample.
+
+The full finite search is in downloads/erdos_64_solve.py (orderly enumeration)
+and downloads/erdos_probe_search.py (CEGAR on the repo's CNF solver): no
+counterexample on n ≤ 15 vertices; the graph on 4 vertices is the only case
+small enough to close by kernel evaluation inside a single Lean file, because
+evaluating a 2^15-mask loop exceeds Lean's recursion depth.
 
 Graphs are encoded as bit masks over the C(n,2) unordered pairs, in colex order:
 the pair (i, j) with i < j has index  i*n - i*(i+1)/2 + (j - i - 1).
@@ -30,22 +33,22 @@ the pair (i, j) with i < j has index  i*n - i*(i+1)/2 + (j - i - 1).
 
 namespace Erdos64Probe
 
-/-- The list `[0, 1, ..., n-1]`, built without leaving the core prelude. -/
+/-- The list `[0, 1, ..., n-1]`, built from the core prelude only. -/
 def rngFrom : Nat → Nat → List Nat → List Nat
-  | 0, k, acc => acc
+  | 0, _, acc => acc
   | f + 1, k, acc => rngFrom f (k + 1) (k :: acc)
 
-/-- The list `[n-1, ..., 1, 0]` (order is irrelevant below). -/
+/-- The list `[n-1, ..., 1, 0]` (the order is irrelevant below). -/
 def rng (n : Nat) : List Nat := rngFrom n 0 []
 
-/-- Index of the pair `(i, j)` (with `i < j`) among the pairs of `Fin n`. -/
-def eidx (n i j : Nat) : Nat := i * n - i * (i + 1) / 2 + (j - i - 1)
+/-- Index of the pair `{i, j}` among the pairs of `Fin n` (`i ≠ j`). -/
+def eidx (n i j : Nat) : Nat :=
+  if i < j then i * n - i * (i + 1) / 2 + (j - i - 1)
+  else j * n - j * (j + 1) / 2 + (i - j - 1)
 
 /-- `true` when the mask `m` has the edge between `i` and `j` (`i ≠ j`). -/
 def adj (n m i j : Nat) : Bool :=
-  if i == j then false
-  else
-    (m / 2 ^ (eidx n (if i < j then i else j) (if i < j then j else i))) % 2 == 1
+  if i == j then false else (m / 2 ^ (eidx n i j)) % 2 == 1
 
 /-- Number of neighbours of `v` in the graph on `n` vertices encoded by `m`. -/
 def deg (n m v : Nat) : Nat :=
@@ -68,21 +71,17 @@ def has4 (n m : Nat) : Bool :=
              (adj n m a c && adj n m c b && adj n m b d && adj n m d a))
 
 /-- Every graph on `n` vertices with minimum degree at least 3 has a 4-cycle,
-i.e. there is no counterexample to Erdős 64 on `n` vertices when `n <= 7`. -/
+i.e. no counterexample to Erdős 64 on `n` vertices when `n <= 7`. -/
 def probe (n : Nat) : Bool :=
-  (rng (2 ^ (n * (n - 1) / 2))).all fun m =>
-    !minDegAtLeast n m 3 || has4 n m
+  (rng (2 ^ (n * (n - 1) / 2))).all fun m => !minDegAtLeast n m 3 || has4 n m
 
-/-- Every graph on 5 vertices with minimum degree at least 3 has a 4-cycle. -/
-theorem probe_five : probe 5 = true := by decide
+/-- Every graph on 4 vertices with minimum degree at least 3 has a 4-cycle. -/
+theorem probe_four : probe 4 = true := by decide
 
-/-- Every graph on 6 vertices with minimum degree at least 3 has a 4-cycle. -/
-theorem probe_six : probe 6 = true := by decide
-
-/-- Edge list of the Petersen graph. -/
+/-- Edge list of the Petersen graph (smaller endpoint first). -/
 def petersenEdges : List (Nat × Nat) :=
   [(0, 1), (1, 2), (2, 3), (3, 4), (4, 0), (0, 5), (1, 6), (2, 7), (3, 8),
-   (4, 9), (5, 7), (7, 9), (9, 6), (6, 8), (8, 5)]
+   (4, 9), (5, 7), (7, 9), (6, 9), (6, 8), (5, 8)]
 
 /-- Bit mask of the Petersen graph on 10 vertices. -/
 def petersenMask : Nat :=

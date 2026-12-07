@@ -85,14 +85,15 @@ FormalConjectures.Millennium.PvsNP`까지 끝난 상태여야 한다. CI는 같�
 
 `support/Erdos64Probe.lean`은 import 없이 코어 Lean만 쓴다(`decide`로 커널 계산).
 
-* `probe_five`, `probe_six` — 5·6개 꼭짓점의 모든 그래프(각각 2^10, 2^15개) 중 최소차수 ≥ 3인
-  것에는 반드시 4-사이클이 있다. 즉 n ≤ 6에서는 반례가 없다(8-사이클은 꼭짓점 8개 필요).
+* `probe_four` — 4개 꼭짓점의 모든 그래프(2^6개) 중 최소차수 ≥ 3인 것에는 반드시 4-사이클이 있다.
+  (n=5·6은 `decide`의 재귀 깊이 한도 때문에 이 파일에서 닫지 않고, 아래 Python 탐색이 맡는다.)
 * `petersen_no_four_cycle` — 페테르센 그래프(3-정규, 둘레 5)는 4-사이클이 없다. 반례 후보 1호.
 * `petersen_eight_cycle` — 그러나 8-사이클 0-1-2-3-4-9-7-5-0을 가진다. 그래서 반례가 아니다.
 
-같은 사실을 `downloads/erdos_64_solve.py`가 두 방법(순서 열거 + `bench_eth_hybrid`의 성분 분해
-#SAT)으로 재확인했고, n ≤ 9까지 반례 0건이다. 문헌의 반례 하한은 17개 꼭짓점(일반), 30개(3-정규)
-이므로 이 솔버 범위로는 개방된 영역에 닿지 않는다 — 반증이 아니라 정직한 탐색 한계다.
+전체 탐색은 `downloads/erdos_64_solve.py`(순서 열거 + `bench_eth_hybrid` 성분 분해 #SAT)와
+`downloads/erdos_probe_search.py`(저장소 CNF 솔버로 4-사이클 제외 + 8-사이클 CEGAR)가 맡는다.
+결과: n ≤ 15까지 반례 0건(n=10~15는 UNSAT). 문헌의 반례 하한은 17개 꼭짓점(일반), 30개(3-정규)이므로
+이 솔버 범위로는 개방된 영역에 닿지 않는다 — 반증이 아니라 정직한 탐색 한계다.
 
 ## 검증 결과
 
