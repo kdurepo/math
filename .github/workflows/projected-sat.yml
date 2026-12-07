@@ -5,6 +5,8 @@ on:
     paths:
       - 'research/ProjectedSAT.lean'
       - 'research/ProjectionLowerBound.lean'
+      - 'research/FinalPNP.lean'
+      - 'research/FinalSATGuarantee.lean'
       - 'research/projected_sat.py'
       - 'research/StructuralPNP.lean'
       - 'research/StructuralReduction.lean'
@@ -62,13 +64,13 @@ jobs:
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/formal-conjectures"
-          cat "$GITHUB_WORKSPACE/research/StructuralPNP.lean" "$GITHUB_WORKSPACE/research/StructuralReduction.lean" "$GITHUB_WORKSPACE/research/AdaptiveSAT.lean" "$GITHUB_WORKSPACE/research/GeometricSAT.lean" "$GITHUB_WORKSPACE/research/FinalSATGuarantee.lean" "$GITHUB_WORKSPACE/research/ProjectedSAT.lean" "$GITHUB_WORKSPACE/research/ProjectionLowerBound.lean" > "$RUNNER_TEMP/ProjectedIntegrated.lean"
+          cat "$GITHUB_WORKSPACE/research/StructuralPNP.lean" "$GITHUB_WORKSPACE/research/StructuralReduction.lean" "$GITHUB_WORKSPACE/research/AdaptiveSAT.lean" "$GITHUB_WORKSPACE/research/GeometricSAT.lean" "$GITHUB_WORKSPACE/research/FinalSATGuarantee.lean" "$GITHUB_WORKSPACE/research/ProjectedSAT.lean" "$GITHUB_WORKSPACE/research/ProjectionLowerBound.lean" "$GITHUB_WORKSPACE/research/FinalPNP.lean" > "$RUNNER_TEMP/ProjectedIntegrated.lean"
           lake env lean "$RUNNER_TEMP/ProjectedIntegrated.lean" 2>&1 | tee "$RUNNER_TEMP/projected-audit.txt"
           python3 - <<'PY'
           import os,re
           from pathlib import Path
           s=(Path(os.environ["RUNNER_TEMP"])/"projected-audit.txt").read_text()
-          names=["projection_clean_exact","projection_pointwise","projection_step_exact","projection_geo_exact","projection_cover","projection_solve_exact","projected_general_exact","projected_agrees_original","projected_geometric_exact","selector_projection_exact","pair_bad_not_target","pair_bad_union_target","clause_false_on_union","projection_cnf_lower","projection_cnf_length_lower"]
+          names=["projection_clean_exact","projection_pointwise","projection_step_exact","projection_geo_exact","projection_cover","projection_solve_exact","projected_general_exact","projected_agrees_original","projected_geometric_exact","selector_projection_exact","pair_bad_not_target","pair_bad_union_target","clause_false_on_union","projection_cnf_lower","projection_cnf_length_lower","projected_polytime_agrees","projected_certificate_iff_geo","projected_final_transport","PNP_FROM_PROJECTED_CERTIFICATE","projected_certificate_of_pnp","FINAL_PNP_IFF_PROJECTED_CERTIFICATE"]
           for n in names:
               m=re.search(r"(?m)^'StructuralPNP\."+n+r"' (?:depends on axioms: \[([^\]]*)\]|does not depend on any axioms)$",s)
               assert m,n
