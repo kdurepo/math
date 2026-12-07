@@ -90,7 +90,9 @@ jobs:
               "matching_oracles_equal","matching_decoder_preservation","matching_decoder_polytime_iff",
               "matching_verifier_transport","matching_certificate_to_universal","matching_certificate_to_p_eq_np",
               "matching_certificate_from_prior_general_cnf","matching_certificate_from_prior_universal",
-              "matching_certificate_iff_prior_universal"]]
+              "matching_certificate_iff_prior_universal", "prior_witness_cnf_correct",
+              "prior_witness_cnf_decision","prior_witness_runtime_iff",
+              "prior_general_cnf_from_witness_runtime","prior_witness_runtime_to_p_eq_np"]]
           allowed = {"propext","Classical.choice","Quot.sound"}
           for n in names:
               m = re.search(r"(?m)^'"+re.escape(n)+r"' (?:depends on axioms: \[([^\]]*)\]|does not depend on any axioms)$",s)
@@ -111,13 +113,11 @@ jobs:
           open ComplexityTheory
           set_option maxHeartbeats 400000 in
           theorem unconditional_matching_p_eq_np : P = NP := by
-            apply matching_certificate_to_p_eq_np
-            first
-            | exact matching_certificate_from_prior_universal (by solve_by_elim)
-            | exact matching_certificate_from_prior_general_cnf (by solve_by_elim)
-            | apply matching_certificate_from_prior_general_cnf
-              trace_state
-              exact?
+            apply prior_witness_runtime_to_p_eq_np
+            intro p R hR
+            rw [prior_witness_cnf_decision p R]
+            trace_state
+            exact?
           #print axioms unconditional_matching_p_eq_np
           end StructuralPNP
           LEAN
