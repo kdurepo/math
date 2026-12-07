@@ -2789,6 +2789,144 @@ theorem universal_exact_table (n : Nat) (R : List Bool → Bool) :
 #print axioms universal_bounded_representation
 #print axioms universal_exact_table
 
+/-! Connect the original weighted projection, bounded-state count, and
+all general CNF decision paths on the same compact variable encoding.
+The variable list avoids dependence on the largest numeric variable label. -/
+
+def wordAssignment : List Nat → List Bool → Nat → Bool
+  | v::vs, b::bs => Function.update (wordAssignment vs bs) v b
+  | _, _ => fun _ => false
+
+theorem word_assignment_map (vs : List Nat) (a : Nat → Bool)
+    (v : Nat) (hv : v ∈ vs) :
+    wordAssignment vs (vs.map a) v = a v := by
+  induction vs with
+  | nil => simp at hv
+  | cons u us ih =>
+    simp only [List.map_cons, wordAssignment]
+    by_cases h : v = u
+    · subst v
+      simp
+    · rw [Function.update_of_ne h]
+      exact ih ((List.mem_cons.mp hv).resolve_left h)
+
+def cnfWord (F : List (RClause Nat)) (w : List Bool) : Bool :=
+  (w.length == (dpVariables F).length) &&
+    F.all (fun c => c.any (fun l => wordAssignment (dpVariables F) w l.1 == l.2))
+
+theorem cnf_word_correct (F : List (RClause Nat)) (w : List Bool) :
+    cnfWord F w = true ↔
+      w.length = (dpVariables F).length ∧
+        cnfHolds (wordAssignment (dpVariables F) w) F := by
+  simp [cnfWord, cnfHolds, clauseHolds]
+
+theorem cnf_word_exists (F : List (RClause Nat)) :
+    (∃ w : List Bool, w.length ≤ (dpVariables F).length ∧ cnfWord F w = true) ↔
+      ∃ a : Nat → Bool, cnfHolds a F := by
+  constructor
+  · rintro ⟨w, hw, hr⟩
+    exact ⟨_, ((cnf_word_correct F w).mp hr).2⟩
+  · rintro ⟨a, ha⟩
+    let w := (dpVariables F).map a
+    have hw : w.length = (dpVariables F).length := by simp [w]
+    refine ⟨w, hw.le, (cnf_word_correct F w).mpr ⟨hw, ?_⟩⟩
+    intro c hc
+    obtain ⟨l, hl, hv⟩ := ha c hc
+    have hmem : l.1 ∈ dpVariables F := by
+      apply List.mem_eraseDups.mpr
+      exact List.mem_flatMap.mpr ⟨c,hc,List.mem_map.mpr ⟨l,hl,rfl⟩⟩
+    exact ⟨l, hl, (word_assignment_map _ a _ hmem).trans hv⟩
+
+/-- Rejecting all shorter witnesses makes the bounded count identical to
+the original exact-length weighted elimination. -/
+theorem count_exact_length (n : Nat) (R : List Bool → Bool)
+    (h : ∀ w, w.length < n → R w = false) :
+    count n R = sumBits n (fun w => if R w then 1 else 0) := by
+  induction n generalizing R with
+  | zero => rfl
+  | succ n ih =>
+    have h0 := h [] (by simp)
+    have hf := ih (fun w => R (false::w)) (by
+      intro w hw
+      apply h
+      simpa only [List.length_cons] using Nat.succ_lt_succ hw)
+    have ht := ih (fun w => R (true::w)) (by
+      intro w hw
+      apply h
+      simpa only [List.length_cons] using Nat.succ_lt_succ hw)
+    simp only [count_split, sumBits, h0, Bool.false_eq_true, if_false, Nat.zero_add, hf, ht]
+
+theorem cnf_word_count_projection (F : List (RClause Nat)) :
+    count (dpVariables F).length (cnfWord F) =
+      projectBits (dpVariables F).length (fun w => if cnfWord F w then 1 else 0) [] := by
+  rw [projectBits_exact]
+  simp only [List.append_nil]
+  apply count_exact_length
+  intro w hw
+  cases h : cnfWord F w with
+  | false => rfl
+  | true =>
+    have he := ((cnf_word_correct F w).mp h).1
+    omega
+
+theorem cnf_word_count_pos (F : List (RClause Nat)) :
+    0 < count (dpVariables F).length (cnfWord F) ↔
+      ∃ a : Nat → Bool, cnfHolds a F :=
+  (count_pos _ _).trans (cnf_word_exists F)
+
+/-- All previous exact decision paths on one compact witness predicate. -/
+theorem cnf_word_all_deciders (F : List (RClause Nat)) :
+    (generalSAT F = true ↔ 0 < count (dpVariables F).length (cnfWord F)) ∧
+    (generalSATReduced F = true ↔ 0 < count (dpVariables F).length (cnfWord F)) ∧
+    (branchGeneralSAT F = true ↔ 0 < count (dpVariables F).length (cnfWord F)) ∧
+    (paperReuseGeneralSAT F = true ↔ 0 < count (dpVariables F).length (cnfWord F)) ∧
+    (dpVariables F).length ≤ cnfMass F := by
+  have h := (cnf_word_count_pos F).symm
+  exact ⟨(general_sat_correct F).trans h, (general_sat_reduced_correct F).trans h,
+    (branch_general_correct F).trans h, (paper_reuse_general_correct F).trans h,
+    dp_variables_length_le F⟩
+
+/-- The complete finite table, weighted projection and general SAT decisions
+agree; the proven cost is the actual explicit cell bound, not polytime. -/
+theorem cnf_word_all_tables (F : List (RClause Nat)) :
+    ∃ (k : Nat) (step : Fin k → Bool → Fin k) (out : Fin k → Bool) (s : Fin k),
+      (table step out (dpVariables F).length)[s.val] =
+        projectBits (dpVariables F).length (fun w => if cnfWord F w then 1 else 0) [] ∧
+      (paperReuseGeneralSAT F = true ↔
+        0 < (table step out (dpVariables F).length)[s.val]) ∧
+      cells k (dpVariables F).length ≤
+        treeNodes (dpVariables F).length * ((dpVariables F).length+1) := by
+  obtain ⟨k, step, out, s, hc, hd, hb⟩ :=
+    universal_exact_table (dpVariables F).length (cnfWord F)
+  refine ⟨k, step, out, s, hc.trans (cnf_word_count_projection F), ?_, hb⟩
+  rw [hc]
+  exact (cnf_word_all_deciders F).2.2.2.1
+
+/-- Transfer a genuinely certified encoded CNF implementation back to the
+universal witness decision problem. No runtime assertion is inferred merely
+from agreement of the four decision paths. -/
+theorem prior_general_cnf_decider_transport (p : Polynomial Nat)
+    (R : (List Bool × List Bool) → Bool)
+    (encode : List Bool → List (RClause Nat))
+    (hreduction : ∀ x, (∃ a : Nat → Bool, cnfHolds a (encode x)) ↔
+      ∃ w : List Bool, w.length ≤ p.eval x.length ∧ R (x,w) = true)
+    (htime : IsPolyTime (fun x => paperReuseGeneralSAT (encode x))) :
+    IsPolyTime (fun x : List Bool =>
+      decide (0 < count (p.eval x.length) (fun w => R (x,w)))) := by
+  apply exact_decider_transport p R _ htime
+  intro x
+  exact (paper_reuse_general_correct (encode x)).trans (hreduction x)
+
+#print axioms word_assignment_map
+#print axioms cnf_word_correct
+#print axioms cnf_word_exists
+#print axioms count_exact_length
+#print axioms cnf_word_count_projection
+#print axioms cnf_word_count_pos
+#print axioms cnf_word_all_deciders
+#print axioms cnf_word_all_tables
+#print axioms prior_general_cnf_decider_transport
+
 /-! Goal-directed backward reasoning, not proof by contradiction.
 This is a diagnostic of the actual final goal. It does not add a theorem or
 an axiom of P = NP. The previously unsuccessful refutation is superseded. -/
