@@ -1,0 +1,19 @@
+# Ordered modules concatenated (paths relative to the repository root) into the
+# single verified artifact. `#print` / `#eval` diagnostic lines are stripped when
+# the artifact is built, so the compiled file carries no diagnostic commands;
+# the axiom audit is appended separately by tools/check.sh.
+#
+# The import statement (formal-conjectures + Mathlib) is the header of the first
+# entry, which is why that entry must stay first.
+
+research/AllSATProofsIntegrated.lean
+research/LeftToSolveReductions.lean
+research/LeftToSolveStreaming.lean
+research/PositiveConditions.lean
+research/SevenOfficialSteps.lean
+research/OfficialDescendantBridges.lean
+research/OrthogonalConversionCost.lean
+research/OrthogonalCoverage.lean
+research/OrthogonalOverlap.lean
+
+lefttosolve/proofs/PvsNP.lean

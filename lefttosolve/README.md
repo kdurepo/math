@@ -1,0 +1,94 @@
+# lefttosolve — kdurepo/math `research/p-vs-np` 단일 검증 게이트
+
+이 폴더는 브랜치에 28개까지 흩어져 있던 GitHub Actions 워크플로우를 **하나의 Lean 4 검증
+워크플로우**(`.github/workflows/lefttosolve-lean-verify.yml`)로 합치면서, 그 게이트가 실제로
+무엇을 검사하는지를 담아 둔 곳이다.
+
+## 구조
+
+| 경로 | 역할 |
+| --- | --- |
+| `sources.txt` | 하나의 산출물로 이어붙일 `research/` 모듈 목록(순서 고정) |
+| `proofs/PvsNP.lean` | 그 산출물의 마지막 조각 — 공식 목표에 대해 **증명된 조건부 정리만** 진술 |
+| `support/StrongReductionAuto.lean` | 순수 Lean 4 코어: 강축약 + 단위전파 사슬 가족의 무조건 다항 상계 |
+| `support/HotSATReduction.lean` | 순수 Lean 4 코어: HoTT `Path`/`Equiv` 기반 축약 동치와 사슬 가족 증인 |
+| `tools/lint.py` | 정적 게이트(업스트림 `lefttosolve2/open-math-agents` `tools/lint.py` 규칙) |
+| `tools/check.sh` | 조립 → 정적 게이트 → 컴파일 → 공리 감사. CI와 로컬이 같은 코드를 쓴다 |
+
+## 무엇을 검사하나
+
+1. **정적 게이트** — Lean이 실제로 읽는 텍스트(주석 제거, `#print`/`#eval` 진단줄 제거)에
+   대해 업스트림 금지 규칙 전부를 적용한다: `sorry`, `admit`, `axiom`, `native_decide`,
+   `unsafe`, `partial`, `opaque`, `macro`/`syntax`/`elab`, `initialize`, `run_tac`/`run_elab`/
+   `run_meta`, `simproc`, `attribute`(`@[simp]`, `@[local simp]` 제외), 임의 `set_option`,
+   문자열 리터럴, 첫 import 이후의 Mathlib 외 import, 그리고 `#eval`/`#print`류 명령.
+   컴파일 시점에 코드를 실행하거나 판정 줄을 위조할 수 있는 수단을 전부 막는 것이 목적이다.
+2. **컴파일** — `formal-conjectures` `9097e2f90e66d2f6244209cb1c07f7120d17ec53` 핀에서
+   `import FormalConjectures.Millennium.PvsNP`로 시작하는 단일 산출물을 `lake env lean`으로 컴파일.
+3. **공리 감사** — 아래 선언 전부에 대해 `#print axioms` 결과가
+   `[propext, Classical.choice, Quot.sound]` 부분집합이고 `sorryAx`가 0건이어야 통과한다.
+   Lean이 낸 `error`가 하나라도 있으면 실패한다.
+
+감사 대상(메인 산출물):
+
+```
+IntegratedResearch.conditional_disproof_projected_certificate
+IntegratedResearch.conditional_disproof_positive_conditions
+IntegratedResearch.conditional_disproof_summary
+IntegratedResearch.official_target_iff_certificate
+IntegratedResearch.positive_conditions_iff_certificate
+StructuralPNP.PNP_FROM_PROJECTED_CERTIFICATE
+StructuralPNP.forbidden_overlap_recurrence
+StructuralPNP.forbidden_intersection_exact
+StructuralPNP.forbidden_union_exact
+StructuralPNP.forbidden_vertex_exact
+StructuralPNP.existence_iff_noncoverage
+```
+
+## 정직한 경계 — 이 게이트가 주장하지 않는 것
+
+* **P ≠ NP를 증명하지 않는다.** `proofs/PvsNP.lean`은 목표 `type_of% @ComplexityTheory.P_ne_NP`를
+  오직 조건부 형태로만 진술한다.
+
+  ```lean
+  theorem conditional_disproof_projected_certificate :
+      ProjectedUniformCertificate → ¬ (type_of% @ComplexityTheory.P_ne_NP)
+  theorem conditional_disproof_positive_conditions :
+      (PositiveA ∧ PositiveB ∧ PositiveC) → ¬ (type_of% @ComplexityTheory.P_ne_NP)
+  ```
+
+  `ProjectedUniformCertificate`(그리고 세 긍정 조건)는 **증명되지 않았다**. 이 정리들은 그 전제가
+  성립할 때 무엇이 따라오는지만 말한다.
+* 업스트림 `tools/lint.py`가 요구하는 무조건 형태
+  `theorem OMA.disproof : ¬ (type_of% @ComplexityTheory.P_ne_NP) := ...`는 **없다**. 이 핀에서
+  그 형태는 `sorry`나 커스텀 `axiom`으로만 닫히고, 둘 다 게이트가 거부한다. 그래서 이 게이트는
+  조건부 형태를 요구하고 무조건 형태는 **금지**한다(위조 방지). 이것이 업스트림 규칙과 다른
+  유일한 지점이며, `tools/lint.py`가 그 이유를 주석으로 밝힌다.
+* 강축약 지원 파일 두 개는 "구조적으로 쉬운 입력 가족 위의 증서"다. P = NP가 아니다
+  (`PEqualsNPWitness`의 `classOf` 밖에서는 아무것도 주장하지 않는다).
+* `research/` 모듈 자체는 손대지 않았고(진단 probe 블록 제거 제외), 게이트는 **산출물**만 검사한다.
+
+## 로컬에서 그대로 돌리기
+
+```bash
+FC_DIR=~/formal-conjectures bash lefttosolve/tools/check.sh main
+FC_DIR=~/formal-conjectures bash lefttosolve/tools/check.sh support
+```
+
+`FC_DIR`은 핀 커밋 체크아웃에서 `lake exe cache get && lake build
+FormalConjectures.Millennium.PvsNP`까지 끝난 상태여야 한다. CI는 같은 것을
+`$RUNNER_TEMP/formal-conjectures`에 준비하고, 이전 워크플로우들이 쓰던 캐시 키
+(`structural-pnp-v1-<os>-<pin>`)를 그대로 재사용한다.
+
+## 이번 정리에서 바뀐 것
+
+* 워크플로우 28개 → 2개: `lefttosolve-lean-verify.yml`(Lean 검증)과 `test.yml`(main용
+  파이썬 SAT 정확성 테스트, 초록불 유지). 나머지 27개는 이 브랜치에서 삭제했다. 파일은
+  `main` 브랜치와 git 이력에 그대로 남아 있다.
+* `research/AllSATProofsIntegrated.lean`에서 진단용 `example : True` 블록 6개(총 136줄)를
+  제거했다. `run_tac` + `Lean.Elab.Tactic`으로 목표를 조작하고 `trace`로 문자열을 찍던
+  블록으로, 어떤 정리도 증명하지 않으며(전부 `trivial`로 끝난다) 게이트가 금지하는 수단을
+  쓰고 있었다. 제거로 컴파일 시간도 줄었다.
+* `downloads/`에만 있던 `StrongReductionAuto.lean`, `HotSATReduction.lean`을 `support/`로
+  들여왔다. 원본과 다른 점은 `#eval`/`#print` 진단줄과 `set_option linter.*` 두 줄을 뺀 것
+  뿐이며, 공리 감사는 `check.sh`가 따로 붙인다.
