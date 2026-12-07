@@ -16,4 +16,7 @@ research/OrthogonalConversionCost.lean
 research/OrthogonalCoverage.lean
 research/OrthogonalOverlap.lean
 
+lefttosolve/support/StrongReductionAuto.lean
+research/ConnectedHybrid.lean
+
 lefttosolve/proofs/PvsNP.lean
