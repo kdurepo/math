@@ -117,6 +117,62 @@ jobs:
           print("UNIFORM_LOG_COMPONENT_VERDICT=" + verdict)
           assert verdict != "INCONSISTENT"
           PY
+      - name: Final P versus NP question (direct conclusion)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/formal-conjectures"
+          for side in true false; do
+            FILE="$RUNNER_TEMP/FinalPNP_${side}.lean"
+            cp "$RUNNER_TEMP/HandBound.lean" "$FILE"
+            cat >> "$FILE" <<'LEAN'
+
+          namespace StructuralPNP
+          open ComplexityTheory
+
+          #check final_collapse_iff
+          #check final_integrated_complexity_iff
+          #check hand_uniform_charge
+
+          set_option maxHeartbeats 400000 in
+          LEAN
+            if [ "$side" = true ]; then
+              cat >> "$FILE" <<'LEAN'
+          theorem final_pnp_true : P = NP := by
+            apply final_collapse_iff.mpr
+            exact?
+          LEAN
+            else
+              cat >> "$FILE" <<'LEAN'
+          theorem final_pnp_false : P ≠ NP := by
+            exact?
+          LEAN
+            fi
+            printf '%s\n' "#print axioms final_pnp_$side" 'end StructuralPNP' >> "$FILE"
+            if timeout 180 lake env lean "$FILE" > "$RUNNER_TEMP/pnp-$side.txt" 2>&1; then
+              echo "PNP_COMPILED_$side=YES"
+            else
+              echo "PNP_COMPILED_$side=NO"
+            fi
+          done
+          python3 - <<'PY'
+          import re, os
+          from pathlib import Path
+          root = Path(os.environ["RUNNER_TEMP"])
+          proved = []
+          for side in ("true", "false"):
+              s = (root / f"pnp-{side}.txt").read_text()
+              name = "StructuralPNP.final_pnp_" + side
+              m = re.search(r"(?m)^'" + re.escape(name) + r"' (?:depends on axioms: \[([^\]]*)\]|does not depend on any axioms)$", s)
+              allowed = {"propext", "Classical.choice", "Quot.sound"}
+              ok = bool(m) and not re.search(r"(?m)^.*: error:", s) and "sorryAx" not in s and {x.strip() for x in (m.group(1) or "").split(",") if x.strip()} <= allowed
+              if ok:
+                  proved.append(side)
+              print(f"PNP_{side.upper()}={'PROVED' if ok else 'NOT_PROVED'}")
+          verdict = "TRUE" if proved == ["true"] else "FALSE" if proved == ["false"] else "INCONSISTENT" if len(proved) == 2 else "UNKNOWN"
+          print("FINAL_P_EQ_NP_VERDICT=" + verdict)
+          assert verdict != "INCONSISTENT"
+          PY
       - name: Save verification evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -126,4 +182,8 @@ jobs:
             ${{ runner.temp }}/hand-bound.txt
             ${{ runner.temp }}/uniform-true.txt
             ${{ runner.temp }}/uniform-false.txt
+            ${{ runner.temp }}/FinalPNP_true.lean
+            ${{ runner.temp }}/FinalPNP_false.lean
+            ${{ runner.temp }}/pnp-true.txt
+            ${{ runner.temp }}/pnp-false.txt
           if-no-files-found: warn
