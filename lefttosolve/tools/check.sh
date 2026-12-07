@@ -45,6 +45,12 @@ AUDIT_MAIN=(
   ConnectedReduction.encoded_clause_exact
   ConnectedReduction.encoded_cnf_exact
   ConnectedReduction.connected_reduced_count_decision
+  ConnectedReduction.connected_reduced_exact
+  ConnectedReduction.connected_uniform_positive
+  ConnectedReduction.connected_uniform_equality
+  ConnectedReduction.connected_official_bridge
+  ConnectedReduction.connected_uniform_of_equality
+  ConnectedReduction.connected_uniform_iff_official
 )
 
 strip_diag() {
