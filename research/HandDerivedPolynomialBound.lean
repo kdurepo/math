@@ -26,7 +26,8 @@ theorem hand_polynomial_verification_charge (F : LCFormula) (b c k : Nat)
     lcSlots (lcOutput F) * lcWeight F ^ k ≤
         lcWeight F ^ (1+c) * lcWeight F ^ k :=
       Nat.mul_le_mul_right _ (hand_polynomial_slots F b c hsmall hlog)
-    _ = lcWeight F ^ (1+c+k) := by rw [pow_add]
+    _ = lcWeight F ^ (1+c+k) :=
+      (pow_add (lcWeight F) (1+c) k).symm
 
 theorem hand_exact_and_polynomial_charge (F : LCFormula) (b c k : Nat)
     (hsmall : lcSmall b F = true)
