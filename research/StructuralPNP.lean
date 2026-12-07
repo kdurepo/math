@@ -3064,4 +3064,90 @@ theorem final_integrated_complexity_iff :
 #print axioms final_integrated_general_sat
 #print axioms final_integrated_complexity_iff
 
+
+/-! Original BUSY finite-CNF interface, matching main/Lean.lean at
+1ced590fffb59a4ec7db9aff49a45af4295ebcf2. Import only its definitions
+and exactness, not the assumed existence of its ETH backend. -/
+
+abbrev PriorFiniteCNF (n : Nat) := List (List (Fin n × Bool))
+
+def priorFiniteEval {n : Nat} (F : PriorFiniteCNF n)
+    (a : Fin n → Bool) : Bool :=
+  F.all fun c => c.any fun l => a l.1 == l.2
+
+noncomputable def priorFiniteCount {n : Nat} (F : PriorFiniteCNF n) : Nat := by
+  classical
+  exact (Finset.univ.filter (fun a : Fin n → Bool => priorFiniteEval F a = true)).card
+
+def priorNatCNF {n : Nat} (F : PriorFiniteCNF n) : List (RClause Nat) :=
+  F.map (fun c => c.map (fun l => (l.1.val, l.2)))
+
+theorem prior_finite_eval_iff {n : Nat} (F : PriorFiniteCNF n)
+    (a : Nat → Bool) :
+    priorFiniteEval F (fun i => a i.val) = true ↔ cnfHolds a (priorNatCNF F) := by
+  constructor
+  · intro h
+    have h' : ∀ c ∈ F, ∃ l ∈ c, a l.1.val = l.2 := by
+      simpa [priorFiniteEval] using h
+    intro c hc
+    obtain ⟨d, hd, rfl⟩ := List.mem_map.mp hc
+    obtain ⟨l, hl, he⟩ := h' d hd
+    exact ⟨(l.1.val,l.2), List.mem_map.mpr ⟨l,hl,rfl⟩, he⟩
+  · intro h
+    have h' : ∀ c ∈ F, ∃ l ∈ c, a l.1.val = l.2 := by
+      intro c hc
+      have hm : c.map (fun l => (l.1.val,l.2)) ∈ priorNatCNF F :=
+        List.mem_map.mpr ⟨c,hc,rfl⟩
+      obtain ⟨l,hl,he⟩ := h _ hm
+      obtain ⟨u,hu,rfl⟩ := List.mem_map.mp hl
+      exact ⟨u,hu,he⟩
+    simpa [priorFiniteEval] using h'
+
+theorem prior_finite_count_pos {n : Nat} (F : PriorFiniteCNF n) :
+    0 < priorFiniteCount F ↔ ∃ a : Nat → Bool, cnfHolds a (priorNatCNF F) := by
+  classical
+  unfold priorFiniteCount
+  rw [Finset.card_pos]
+  constructor
+  · rintro ⟨a, ha⟩
+    have h := (Finset.mem_filter.mp ha).2
+    let a' : Nat → Bool := fun v => if hv : v < n then a ⟨v,hv⟩ else false
+    have he : (fun i : Fin n => a' i.val) = a := by
+      funext i
+      simp [a', i.isLt]
+    refine ⟨a', (prior_finite_eval_iff F a').mp ?_⟩
+    rw [he]
+    exact h
+  · rintro ⟨a,ha⟩
+    exact ⟨fun i => a i.val, Finset.mem_filter.mpr
+      ⟨Finset.mem_univ _, (prior_finite_eval_iff F a).mpr ha⟩⟩
+
+/-- Reconnect the original exact count to every audited general SAT path.
+The counts may differ by free-variable multiplicity, but positivity agrees. -/
+theorem prior_finite_final_connection {n : Nat} (F : PriorFiniteCNF n) :
+    (generalSAT (priorNatCNF F) = true ↔ 0 < priorFiniteCount F) ∧
+    (generalSATReduced (priorNatCNF F) = true ↔ 0 < priorFiniteCount F) ∧
+    (branchGeneralSAT (priorNatCNF F) = true ↔ 0 < priorFiniteCount F) ∧
+    (paperReuseGeneralSAT (priorNatCNF F) = true ↔ 0 < priorFiniteCount F) := by
+  have h := (prior_finite_count_pos F).symm
+  exact ⟨(general_sat_correct _).trans h, (general_sat_reduced_correct _).trans h,
+    (branch_general_correct _).trans h, (paper_reuse_general_correct _).trans h⟩
+
+#print axioms prior_finite_eval_iff
+#print axioms prior_finite_count_pos
+#print axioms prior_finite_final_connection
+
+/-! Retest the actual unconditional goal after all previous connections.
+This diagnostic deliberately does not declare P = NP on failed search. -/
+set_option maxHeartbeats 500000 in
+example : True := by
+  first
+  | have candidate : P = NP := by
+      apply final_collapse_iff.mpr
+      solve_by_elim
+    trace "FINAL_UNCONDITIONAL_PROBE: candidate requires independent axiom audit"
+    exact True.intro
+  | trace "FINAL_UNCONDITIONAL_PROBE: existing theorem search did not close UniversalPolyDecision"
+    exact True.intro
+
 end StructuralPNP
