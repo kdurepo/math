@@ -75,3 +75,49 @@ theorem seven_steps_exclude_routes (h : SevenPositiveSteps) :
 #print axioms seven_steps_from_a
 #print axioms seven_steps_exclude_routes
 end IntegratedResearch
+
+namespace IntegratedResearch
+open ComplexityTheory StructuralPNP
+
+/-- Remove exactly the four established catalogue propositions. -/
+theorem seven_steps_reduced :
+    SevenPositiveSteps ↔ (FixedLengthDecision ∧ PositiveB ∧ PositiveC) := by
+  constructor
+  · rintro ⟨_,a,_,_,b,c,_⟩
+    exact ⟨a,b,c⟩
+  · rintro ⟨a,b,c⟩
+    exact ⟨r1_h1,a,r2_h1,r2_h2,b,c,r4_h2⟩
+
+/-- Exact propositional complement of the remaining separation routes. -/
+theorem blocked_routes_iff :
+    (¬ OMA.R_ComplexityTheory_P_ne_NP_R1.H2 ∧
+     ¬ OMA.R_ComplexityTheory_P_ne_NP_R2.H3 ∧
+     ¬ OMA.R_ComplexityTheory_P_ne_NP_R4.H1) ↔
+    ¬ (OMA.R_ComplexityTheory_P_ne_NP_R1.H2 ∨
+       OMA.R_ComplexityTheory_P_ne_NP_R2.H3 ∨
+       OMA.R_ComplexityTheory_P_ne_NP_R4.H1) := by
+  constructor
+  · rintro ⟨h1,h2,h4⟩ (a | b | c)
+    · exact h1 a
+    · exact h2 b
+    · exact h4 c
+  · intro h
+    exact ⟨fun a => h (Or.inl a), fun b => h (Or.inr (Or.inl b)),
+      fun c => h (Or.inr (Or.inr c))⟩
+
+/-- Existing proofs reduce the full positive programme to one uniform decision
+obligation, not an unconditional witness for that obligation. -/
+theorem final_single_obligation :
+    (PositiveA ∧ SevenPositiveSteps) ↔ NP ⊆ P := by
+  constructor
+  · intro h
+    exact np_subset_p (final_collapse_iff.mp (positive_a_iff.mp h.1))
+  · intro h
+    have ha : PositiveA := positive_a_iff.mpr
+      (final_collapse_iff.mpr (universal_iff.mpr h))
+    exact ⟨ha,seven_steps_from_a ha⟩
+
+#print axioms seven_steps_reduced
+#print axioms blocked_routes_iff
+#print axioms final_single_obligation
+end IntegratedResearch
