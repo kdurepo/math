@@ -14,6 +14,7 @@
 | `support/HotSATReduction.lean` | 순수 Lean 4 코어: HoTT `Path`/`Equiv` 기반 축약 동치와 사슬 가족 증인 |
 | `tools/lint.py` | 정적 게이트(업스트림 `lefttosolve2/open-math-agents` `tools/lint.py` 규칙) |
 | `tools/check.sh` | 조립 → 정적 게이트 → 컴파일 → 공리 감사. CI와 로컬이 같은 코드를 쓴다 |
+| `support/Erdos64Probe.lean` | 에르되시 64번(에르되시–걔르파시: 최소차수 3이면 2^k 길이 사이클) 유한 탐색 프로브. n=5·6 전 그래프와 페테르센 그래프의 4·8-사이클을 커널 계산(`decide`)으로 확인 |
 
 ## 무엇을 검사하나
 
@@ -79,6 +80,19 @@ FC_DIR=~/formal-conjectures bash lefttosolve/tools/check.sh support
 FormalConjectures.Millennium.PvsNP`까지 끝난 상태여야 한다. CI는 같은 것을
 `$RUNNER_TEMP/formal-conjectures`에 준비하고, 이전 워크플로우들이 쓰던 캐시 키
 (`structural-pnp-v1-<os>-<pin>`)를 그대로 재사용한다.
+
+## 에르되시 64번(에르되시–걔르파시) 프로브
+
+`support/Erdos64Probe.lean`은 import 없이 코어 Lean만 쓴다(`decide`로 커널 계산).
+
+* `probe_five`, `probe_six` — 5·6개 꼭짓점의 모든 그래프(각각 2^10, 2^15개) 중 최소차수 ≥ 3인
+  것에는 반드시 4-사이클이 있다. 즉 n ≤ 6에서는 반례가 없다(8-사이클은 꼭짓점 8개 필요).
+* `petersen_no_four_cycle` — 페테르센 그래프(3-정규, 둘레 5)는 4-사이클이 없다. 반례 후보 1호.
+* `petersen_eight_cycle` — 그러나 8-사이클 0-1-2-3-4-9-7-5-0을 가진다. 그래서 반례가 아니다.
+
+같은 사실을 `downloads/erdos_64_solve.py`가 두 방법(순서 열거 + `bench_eth_hybrid`의 성분 분해
+#SAT)으로 재확인했고, n ≤ 9까지 반례 0건이다. 문헌의 반례 하한은 17개 꼭짓점(일반), 30개(3-정규)
+이므로 이 솔버 범위로는 개방된 영역에 닿지 않는다 — 반증이 아니라 정직한 탐색 한계다.
 
 ## 검증 결과
 

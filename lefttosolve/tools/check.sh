@@ -157,6 +157,10 @@ run_support() {
       HotSATReduction)
         local -a names=(StrongReduction.strongReduce_sat StrongReduction.unitChain_satisfiable
                         StrongReduction.costPath StrongReduction.unitChain_restricted_poly) ;;
+      Erdos64Probe)
+        local -a names=(Erdos64Probe.probe_five Erdos64Probe.probe_six
+                        Erdos64Probe.petersen_min_degree Erdos64Probe.petersen_no_four_cycle
+                        Erdos64Probe.petersen_eight_cycle) ;;
       *)
         echo "check.sh: no audit list for support file $name" >&2; return 1 ;;
     esac
@@ -168,6 +172,8 @@ run_support() {
     echo "== compile + axiom audit: $name =="
     run_lean "$audited" "$log"
     audit_log "$log" "$name" "${names[@]}"
+    echo "== evidence: $log =="
+    grep -E "depends on axioms|does not depend on any axioms" "$log" || true
   done
 }
 
