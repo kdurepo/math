@@ -1623,7 +1623,11 @@ theorem weak_security_excluded (hc : PositiveC) :
         let y := f (List.ofFn z.1)
         f (invert (n,y,List.ofFn z.2)) ≠ y) = ∅ := by
     ext z
-    simp [allSamples z]
+    constructor
+    · intro hz
+      exact False.elim ((Finset.mem_filter.mp hz).2 (allSamples z))
+    · intro hz
+      simp at hz
   rw [hfilter] at bad
   simp only [Finset.card_empty, Nat.cast_zero, zero_div] at bad
   have pos : (0 : ℚ) < 1 / (n : ℚ)^c := by positivity
