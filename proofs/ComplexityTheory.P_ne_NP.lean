@@ -277,6 +277,38 @@ theorem np_subset_p_of_polytime_sat_decider
   exact np_subset_p_from_sat_reductions SAT
     (sat_in_p_of_polytime_decider SAT M) hRed hComp
 
+
+/-- An exact counting implementation yields SAT membership in P when its
+Boolean decision output has a polynomial-time certificate. -/
+theorem sat_in_p_of_exact_polytime_count
+    (count run : List Bool → ℕ) (SAT : DecisionProblem)
+    (hCount : ∀ x, run x = count x)
+    (hSAT : ∀ x, SAT x = decide (0 < count x))
+    (hPoly : IsPolyTime (fun x => decide (0 < run x))) :
+    SAT ∈ P := by
+  change IsPolyTime SAT
+  have he : SAT = fun x => decide (0 < run x) := by
+    funext x
+    rw [hSAT x, hCount x]
+  rw [he]
+  exact hPoly
+
+/-- Exact counting, polynomial-time decision, and NP reductions together
+supply the reverse inclusion. -/
+theorem np_subset_p_of_exact_polytime_count
+    (count run : List Bool → ℕ) (SAT : DecisionProblem)
+    (hCount : ∀ x, run x = count x)
+    (hSAT : ∀ x, SAT x = decide (0 < count x))
+    (hPoly : IsPolyTime (fun x => decide (0 < run x)))
+    (hRed : ∀ L ∈ NP, ∃ f : List Bool → List Bool,
+      IsPolyTime f ∧ ∀ x, L x = SAT (f x))
+    (hComp : ∀ (f : List Bool → List Bool) (g : DecisionProblem),
+      IsPolyTime f → g ∈ P → (fun x => g (f x)) ∈ P) :
+    NP ⊆ P := by
+  exact np_subset_p_from_sat_reductions SAT
+    (sat_in_p_of_exact_polytime_count count run SAT hCount hSAT hPoly)
+    hRed hComp
+
 end ComplexityTheory
 
 -- Diagnostic attempt: retain the exact official goal, without automatic search.
