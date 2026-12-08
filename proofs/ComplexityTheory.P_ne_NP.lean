@@ -192,13 +192,44 @@ theorem disproof_from_certificates
     (p_subset_np_from_verifiers hVerifier)
     (np_subset_p_from_machines hMachine)
 
+
+/-- The reverse inclusion is precisely a uniform polynomial-time decider
+for every language specified by an NP verifier and witness bound. -/
+theorem np_subset_p_iff_verifier_deciders :
+    NP ⊆ P ↔
+    ∀ (p : Polynomial ℕ) (R : List Bool × List Bool → Bool),
+      IsPolyTime R →
+      ∀ L : DecisionProblem,
+        (∀ x, L x ↔ ∃ w : List Bool,
+          w.length ≤ p.eval x.length ∧ R (x, w)) →
+        IsPolyTime L := by
+  constructor
+  · intro h p R hR L hL
+    exact h ⟨p, R, hR, hL⟩
+  · intro h L hL
+    rcases hL with ⟨p, R, hR, hLR⟩
+    exact h p R hR L hLR
+
+/-- Connect the reverse verifier-decider node to the disproof target. -/
+theorem disproof_from_verifier_deciders
+    (hP : P ⊆ NP)
+    (h : ∀ (p : Polynomial ℕ) (R : List Bool × List Bool → Bool),
+      IsPolyTime R →
+      ∀ L : DecisionProblem,
+        (∀ x, L x ↔ ∃ w : List Bool,
+          w.length ≤ p.eval x.length ∧ R (x, w)) →
+        IsPolyTime L) :
+    ¬ (P ≠ NP) := by
+  exact disproof_from_inclusions hP
+    (np_subset_p_iff_verifier_deciders.mpr h)
+
 end ComplexityTheory
 
 -- Diagnostic attempt: retain the exact official goal, without automatic search.
 -- The kernel must reject this file until both inclusions are proved.
 theorem OMA.disproof : ¬ (type_of% @ComplexityTheory.P_ne_NP) := by
   change ¬ (ComplexityTheory.P ≠ ComplexityTheory.NP)
-  apply ComplexityTheory.disproof_from_certificates
+  apply ComplexityTheory.disproof_from_verifier_deciders
   all_goals trace_state
 
 #print axioms OMA.disproof
