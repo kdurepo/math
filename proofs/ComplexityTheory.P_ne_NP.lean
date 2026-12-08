@@ -223,6 +223,36 @@ theorem disproof_from_verifier_deciders
   exact disproof_from_inclusions hP
     (np_subset_p_iff_verifier_deciders.mpr h)
 
+
+/-- A SAT decider yields the reverse inclusion once its polynomial-time
+certificate, NP reductions, and closure under composition are available. -/
+theorem np_subset_p_from_sat_reductions
+    (SAT : DecisionProblem)
+    (hSAT : SAT ∈ P)
+    (hRed : ∀ L ∈ NP, ∃ f : List Bool → List Bool,
+      IsPolyTime f ∧ ∀ x, L x = SAT (f x))
+    (hComp : ∀ (f : List Bool → List Bool) (g : DecisionProblem),
+      IsPolyTime f → g ∈ P → (fun x => g (f x)) ∈ P) :
+    NP ⊆ P := by
+  intro L hL
+  obtain ⟨f, hf, hEq⟩ := hRed L hL
+  have he : L = fun x => SAT (f x) := funext hEq
+  rw [he]
+  exact hComp f SAT hf hSAT
+
+/-- The SAT reduction path reaches the official disproof target. -/
+theorem disproof_from_sat_reductions
+    (SAT : DecisionProblem)
+    (hP : P ⊆ NP)
+    (hSAT : SAT ∈ P)
+    (hRed : ∀ L ∈ NP, ∃ f : List Bool → List Bool,
+      IsPolyTime f ∧ ∀ x, L x = SAT (f x))
+    (hComp : ∀ (f : List Bool → List Bool) (g : DecisionProblem),
+      IsPolyTime f → g ∈ P → (fun x => g (f x)) ∈ P) :
+    ¬ (P ≠ NP) := by
+  exact disproof_from_inclusions hP
+    (np_subset_p_from_sat_reductions SAT hSAT hRed hComp)
+
 end ComplexityTheory
 
 -- Diagnostic attempt: retain the exact official goal, without automatic search.
