@@ -149,14 +149,56 @@ theorem squarefree_support_card (n : ℕ) :
 #print axioms cost_model_and_machine_connection
 #print axioms squarefree_support_card
 
+
+/-- Node 1: a certified witness-free verifier for each P language gives P ⊆ NP. -/
+theorem p_subset_np_from_verifiers
+    (h : ∀ L : DecisionProblem, L ∈ P →
+      IsPolyTime (fun x : List Bool × List Bool => L x.1)) :
+    P ⊆ NP := by
+  intro L hL
+  exact np_membership_from_verifier L (h L hL)
+
+/-- Node 2: certified polynomial-time machines for NP languages give NP ⊆ P. -/
+theorem np_subset_p_from_machines
+    (h : ∀ L : DecisionProblem, L ∈ NP →
+      Nonempty (Turing.TM2ComputableInPolyTime
+        (BitstringEncoding.bitEncode (α := List Bool))
+        (BitstringEncoding.bitEncode (α := Bool)) L)) :
+    NP ⊆ P := by
+  intro L hL
+  exact (computation_to_P_iff L).mpr (h L hL)
+
+/-- The two inclusion nodes are exactly what the disproof target requires. -/
+theorem disproof_from_inclusions
+    (hP : P ⊆ NP) (hNP : NP ⊆ P) :
+    ¬ (P ≠ NP) := by
+  apply disproof_connection.mpr
+  constructor
+  · exact hP
+  · intro L hL
+    exact hNP hL
+
+
+/-- Connect the verifier and machine nodes to the official disproof target. -/
+theorem disproof_from_certificates
+    (hVerifier : ∀ L : DecisionProblem, L ∈ P →
+      IsPolyTime (fun x : List Bool × List Bool => L x.1))
+    (hMachine : ∀ L : DecisionProblem, L ∈ NP →
+      Nonempty (Turing.TM2ComputableInPolyTime
+        (BitstringEncoding.bitEncode (α := List Bool))
+        (BitstringEncoding.bitEncode (α := Bool)) L)) :
+    ¬ (P ≠ NP) := by
+  exact disproof_from_inclusions
+    (p_subset_np_from_verifiers hVerifier)
+    (np_subset_p_from_machines hMachine)
+
 end ComplexityTheory
 
 -- Diagnostic attempt: retain the exact official goal, without automatic search.
 -- The kernel must reject this file until both inclusions are proved.
 theorem OMA.disproof : ¬ (type_of% @ComplexityTheory.P_ne_NP) := by
   change ¬ (ComplexityTheory.P ≠ ComplexityTheory.NP)
-  apply ComplexityTheory.disproof_connection.mpr
-  constructor
+  apply ComplexityTheory.disproof_from_certificates
   all_goals trace_state
 
 #print axioms OMA.disproof
