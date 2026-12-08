@@ -309,6 +309,23 @@ theorem np_subset_p_of_exact_polytime_count
     (sat_in_p_of_exact_polytime_count count run SAT hCount hSAT hPoly)
     hRed hComp
 
+
+/-- Complete dependency chain from exact counting to the official target. -/
+theorem disproof_from_exact_polytime_count
+    (count run : List Bool → ℕ) (SAT : DecisionProblem)
+    (hP : P ⊆ NP)
+    (hCount : ∀ x, run x = count x)
+    (hSAT : ∀ x, SAT x = decide (0 < count x))
+    (hPoly : IsPolyTime (fun x => decide (0 < run x)))
+    (hRed : ∀ L ∈ NP, ∃ f : List Bool → List Bool,
+      IsPolyTime f ∧ ∀ x, L x = SAT (f x))
+    (hComp : ∀ (f : List Bool → List Bool) (g : DecisionProblem),
+      IsPolyTime f → g ∈ P → (fun x => g (f x)) ∈ P) :
+    ¬ (P ≠ NP) := by
+  exact disproof_from_inclusions hP
+    (np_subset_p_of_exact_polytime_count count run SAT
+      hCount hSAT hPoly hRed hComp)
+
 end ComplexityTheory
 
 -- Diagnostic attempt: retain the exact official goal, without automatic search.
