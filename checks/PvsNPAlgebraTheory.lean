@@ -160,4 +160,24 @@ theorem squarefree_support_card (n : ℕ) :
 #print axioms cost_model_and_machine_connection
 #print axioms squarefree_support_card
 
+/-- Lift an actual machine with a certified time bound to the official P class. -/
+theorem machine_timeCost_to_P (L : DecisionProblem)
+    (M : Turing.TM2ComputableInTime
+      (BitstringEncoding.bitEncode (α := List Bool))
+      (BitstringEncoding.bitEncode (α := Bool)) L)
+    (h : ∀ n : ℕ, M.time n ≤ AlgebraTheory.timeCost n) :
+    L ∈ P := by
+  apply (computation_to_P_iff L).mpr
+  refine ⟨{ toTM2ComputableAux := M.toTM2ComputableAux
+            time := Polynomial.X ^ 3
+            outputsFun := ?_ }⟩
+  intro a
+  have hr := M.outputsFun a
+  refine { toEvalsTo := hr.toEvalsTo, steps_le_m := ?_ }
+  simp only [Polynomial.eval_pow, Polynomial.eval_X]
+  exact le_trans hr.steps_le_m
+    (le_trans (h _) (AlgebraTheory.time_polynomial_bound _))
+
+#print axioms machine_timeCost_to_P
+
 end ComplexityTheory
