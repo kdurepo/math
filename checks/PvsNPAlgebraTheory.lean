@@ -121,4 +121,20 @@ theorem disproof_connection :
 
 #print axioms disproof_connection
 
+/-- A polynomial-time verifier ignoring its witness proves NP membership. -/
+theorem np_membership_from_verifier (L : DecisionProblem)
+    (h : IsPolyTime (fun x : List Bool × List Bool => L x.1)) :
+    L ∈ NP := by
+  change ∃ (p : Polynomial ℕ), ∃ R : (List Bool × List Bool) → Bool,
+    IsPolyTime R ∧ ∀ x, L x ↔ ∃ w : List Bool, w.length ≤ p.eval x.length ∧ R (x, w)
+  refine ⟨0, fun x => L x.1, h, ?_⟩
+  intro x
+  constructor
+  · intro hx
+    exact ⟨[], by simp, hx⟩
+  · rintro ⟨w, hw, hx⟩
+    exact hx
+
+#print axioms np_membership_from_verifier
+
 end ComplexityTheory
