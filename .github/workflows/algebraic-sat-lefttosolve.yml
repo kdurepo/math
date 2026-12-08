@@ -1,0 +1,35 @@
+name: Algebraic SAT Left to Solve check
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'checks/AlgebraicSATLeftToSolve.lean'
+      - '.github/workflows/algebraic-sat-lefttosolve.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout Formal Conjectures
+        run: git clone --depth 1 https://github.com/google-deepmind/formal-conjectures.git upstream
+      - name: Install Lean
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Verify helper lemmas
+        working-directory: upstream
+        run: |
+          lake exe cache get
+          lake build FormalConjectures.Millennium.PvsNP
+          cp ../checks/AlgebraicSATLeftToSolve.lean AlgebraicSATLeftToSolve.lean
+          set -o pipefail
+          lake env lean AlgebraicSATLeftToSolve.lean 2>&1 | tee ../algebraic-sat-check.log
+          if grep -q 'sorryAx' ../algebraic-sat-check.log; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: algebraic-sat-check
+          path: algebraic-sat-check.log
