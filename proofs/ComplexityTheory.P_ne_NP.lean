@@ -253,6 +253,30 @@ theorem disproof_from_sat_reductions
   exact disproof_from_inclusions hP
     (np_subset_p_from_sat_reductions SAT hSAT hRed hComp)
 
+
+/-- An actual certified polynomial-time decider gives P membership. -/
+theorem sat_in_p_of_polytime_decider
+    (SAT : DecisionProblem)
+    (M : Turing.TM2ComputableInPolyTime
+      (BitstringEncoding.bitEncode (α := List Bool))
+      (BitstringEncoding.bitEncode (α := Bool)) SAT) :
+    SAT ∈ P := by
+  exact (computation_to_P_iff SAT).mpr ⟨M⟩
+
+/-- Feed that decider into the SAT-reduction node. -/
+theorem np_subset_p_of_polytime_sat_decider
+    (SAT : DecisionProblem)
+    (M : Turing.TM2ComputableInPolyTime
+      (BitstringEncoding.bitEncode (α := List Bool))
+      (BitstringEncoding.bitEncode (α := Bool)) SAT)
+    (hRed : ∀ L ∈ NP, ∃ f : List Bool → List Bool,
+      IsPolyTime f ∧ ∀ x, L x = SAT (f x))
+    (hComp : ∀ (f : List Bool → List Bool) (g : DecisionProblem),
+      IsPolyTime f → g ∈ P → (fun x => g (f x)) ∈ P) :
+    NP ⊆ P := by
+  exact np_subset_p_from_sat_reductions SAT
+    (sat_in_p_of_polytime_decider SAT M) hRed hComp
+
 end ComplexityTheory
 
 -- Diagnostic attempt: retain the exact official goal, without automatic search.
