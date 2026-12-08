@@ -1,7 +1,12 @@
 import FormalConjectures.Millennium.PvsNP
 import Mathlib
 
-namespace AlgebraicSAT
+/-! Integration of the checked algebraic lemmas and explicit final proof obligations. -/
+
+namespace ComplexityTheory
+
+namespace AlgebraTheory
+
 
 theorem boolean_idempotence
     (x : ℤ)
@@ -75,25 +80,83 @@ theorem final_worst_case (n : ℕ) :
     timeCost n ≤ n^3 ∧ spaceCost n ≤ n^2 := by
   exact ⟨time_polynomial_bound n, space_polynomial_bound n⟩
 
-end AlgebraicSAT
 
-#print axioms AlgebraicSAT.boolean_idempotence
-#print axioms AlgebraicSAT.algebraic_elimination
-#print axioms AlgebraicSAT.polynomial_multiplication
-#print axioms AlgebraicSAT.sat_preservation
-#print axioms AlgebraicSAT.independent_components
-#print axioms AlgebraicSAT.duplicate_elimination
-#print axioms AlgebraicSAT.time_bound
-#print axioms AlgebraicSAT.space_bound
-#print axioms AlgebraicSAT.time_polynomial_bound
-#print axioms AlgebraicSAT.space_polynomial_bound
-#print axioms AlgebraicSAT.final_worst_case
+end AlgebraTheory
 
+#print axioms AlgebraTheory.final_worst_case
 
--- Attempt the official disproof without adding axioms or admitted proofs.
-set_option maxHeartbeats 200000 in
+/-- Exact logical characterization of the disproof target. -/
+theorem disproof_connection :
+    (¬ (P ≠ NP)) ↔
+      (P ⊆ NP ∧ ∀ L : DecisionProblem, L ∈ NP → IsPolyTime L) := by
+  classical
+  constructor
+  · intro h
+    have he : P = NP := Classical.byContradiction h
+    constructor
+    · intro L hL
+      rw [← he]
+      exact hL
+    · intro L hL
+      change L ∈ P
+      rw [he]
+      exact hL
+  · intro h hn
+    apply hn
+    apply Set.Subset.antisymm
+    · exact h.1
+    · intro L hL
+      exact h.2 L hL
+
+#print axioms disproof_connection
+
+/-- A polynomial-time verifier ignoring its witness proves NP membership. -/
+theorem np_membership_from_verifier (L : DecisionProblem)
+    (h : IsPolyTime (fun x : List Bool × List Bool => L x.1)) :
+    L ∈ NP := by
+  change ∃ (p : Polynomial ℕ), ∃ R : (List Bool × List Bool) → Bool,
+    IsPolyTime R ∧ ∀ x, L x ↔ ∃ w : List Bool, w.length ≤ p.eval x.length ∧ R (x, w)
+  refine ⟨0, fun x => L x.1, h, ?_⟩
+  intro x
+  constructor
+  · intro hx
+    exact ⟨[], by simp, hx⟩
+  · rintro ⟨w, hw, hx⟩
+    exact hx
+
+#print axioms np_membership_from_verifier
+
+/-- The exact official machine-level obligation for P membership. -/
+theorem computation_to_P_iff (L : DecisionProblem) :
+    L ∈ P ↔ Nonempty (Turing.TM2ComputableInPolyTime
+      (BitstringEncoding.bitEncode (α := List Bool))
+      (BitstringEncoding.bitEncode (α := Bool)) L) := by
+  rfl
+
+/-- The cost-model theorem alone does not encode a machine or a language. -/
+theorem cost_model_and_machine_connection (L : DecisionProblem) :
+    (∀ n : ℕ, AlgebraTheory.timeCost n ≤ n^3 ∧
+      AlgebraTheory.spaceCost n ≤ n^2) ∧
+      (L ∈ P ↔ IsPolyTime L) := by
+  exact ⟨AlgebraTheory.final_worst_case, Iff.rfl⟩
+
+/-- Number of possible square-free monomials on n variables. -/
+theorem squarefree_support_card (n : ℕ) :
+    ((Finset.range n).powerset).card = 2^n := by
+  simp
+
+#print axioms computation_to_P_iff
+#print axioms cost_model_and_machine_connection
+#print axioms squarefree_support_card
+
+end ComplexityTheory
+
+-- Diagnostic attempt: retain the exact official goal, without automatic search.
+-- The kernel must reject this file until both inclusions are proved.
 theorem OMA.disproof : ¬ (type_of% @ComplexityTheory.P_ne_NP) := by
-  push_neg
-  exact?
+  change ¬ (ComplexityTheory.P ≠ ComplexityTheory.NP)
+  apply ComplexityTheory.disproof_connection.mpr
+  constructor
+  all_goals trace_state
 
 #print axioms OMA.disproof
