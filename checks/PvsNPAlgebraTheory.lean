@@ -137,4 +137,27 @@ theorem np_membership_from_verifier (L : DecisionProblem)
 
 #print axioms np_membership_from_verifier
 
+/-- The exact official machine-level obligation for P membership. -/
+theorem computation_to_P_iff (L : DecisionProblem) :
+    L ∈ P ↔ Nonempty (Turing.TM2ComputableInPolyTime
+      (BitstringEncoding.bitEncode (α := List Bool))
+      (BitstringEncoding.bitEncode (α := Bool)) L) := by
+  rfl
+
+/-- The cost-model theorem alone does not encode a machine or a language. -/
+theorem cost_model_and_machine_connection (L : DecisionProblem) :
+    (∀ n : ℕ, AlgebraTheory.timeCost n ≤ n^3 ∧
+      AlgebraTheory.spaceCost n ≤ n^2) ∧
+      (L ∈ P ↔ IsPolyTime L) := by
+  exact ⟨AlgebraTheory.final_worst_case, Iff.rfl⟩
+
+/-- Number of possible square-free monomials on n variables. -/
+theorem squarefree_support_card (n : ℕ) :
+    ((Finset.range n).powerset).card = 2^n := by
+  simp
+
+#print axioms computation_to_P_iff
+#print axioms cost_model_and_machine_connection
+#print axioms squarefree_support_card
+
 end ComplexityTheory
