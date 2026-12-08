@@ -156,7 +156,8 @@ theorem relax_preserves {V : Type} [DecidableEq V] (x : V → Int) (e f : Edge V
   show relax x e f.dst ≤ relax x e f.src + f.weight
   rw [relax_apply_ne x e hsrc]
   by_cases hd : f.dst = e.dst
-  · rw [hd] at hs ⊢
+  · have hs' : x f.dst ≤ x f.src + f.weight := hs
+    rw [hd] at hs' ⊢
     rw [relax_apply_self]
     have h1 := imin_le_left (x e.dst) (x e.src + e.weight)
     omega
@@ -191,12 +192,12 @@ theorem walk_bound {V : Type} [DecidableEq V] (es : List (Edge V)) :
         have he : Edge.sat x e := hs e (by simp)
         have hb : x w ≤ x e.dst + weightOf rest :=
           ih x (fun f hf => hs f (by simp [hf])) e.dst w hw
-        have hws : weightOf (e :: rest) = e.weight + weightOf rest := rfl
-        rw [hws, ← hsrc]
+        subst v
+        show x w ≤ x e.src + (e.weight + weightOf rest)
         omega
       · have hnone : walkEnd v (e :: rest) = none := by simp [walkEnd, hsrc]
         rw [hnone] at h
-        exact Option.noConfusion h
+        simp at h
 
 /-- A boolean predicate closed under every edge is closed under every walk. -/
 theorem walk_satVal {V : Type} [DecidableEq V] (es : List (Edge V)) (p : V → Bool) :
@@ -218,7 +219,7 @@ theorem walk_satVal {V : Type} [DecidableEq V] (es : List (Edge V)) (p : V → B
         exact ih (fun f hf => h f (by simp [hf])) e.dst v hw' hdst
       · have hnone : walkEnd u (e :: rest) = none := by simp [walkEnd, hsrc]
         rw [hnone] at hw
-        exact Option.noConfusion hw
+        simp at hw
 
 /-- No closed walk can have negative total weight when a feasible potential exists. -/
 theorem no_negative_cycle {V : Type} [DecidableEq V] {es : List (Edge V)} {x : V → Int}
@@ -319,7 +320,7 @@ theorem Lit.neg_neg (l : Lit) : l.neg.neg = l := by
 
 theorem Lit.neg_ne (l : Lit) : l.neg ≠ l := by
   rcases l with ⟨i, s⟩
-  cases s <;> decide
+  cases s <;> simp [Lit.neg]
 
 def Lit.val (σ : Nat → Bool) (l : Lit) : Bool :=
   if l.sign then σ l.idx else Bool.not (σ l.idx)
@@ -434,7 +435,7 @@ theorem unsat_of_complement_walks {cs : List Clause} {l : Lit}
       simp at h3
   | false =>
       have h3 := e2 (by rw [Lit.val_neg, hv]; rfl)
-      rw [Lit.val_neg, hv] at h3
+      rw [hv] at h3
       simp at h3
 
 /-- The usual edge check (no literal with both directions) is necessary. -/
