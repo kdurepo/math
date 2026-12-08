@@ -189,7 +189,7 @@ theorem walk_bound {V : Type} [DecidableEq V] (es : List (Edge V)) :
       by_cases hsrc : e.src = v
       · have hw : walkEnd e.dst rest = some w := by
           simpa [walkEnd, hsrc] using h
-        have he : Edge.sat x e := hs e (by simp)
+        have he : x e.dst ≤ x e.src + e.weight := hs e (by simp)
         have hb : x w ≤ x e.dst + weightOf rest :=
           ih x (fun f hf => hs f (by simp [hf])) e.dst w hw
         subst v
