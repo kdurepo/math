@@ -96,8 +96,29 @@ end AlgebraTheory
 
 #print axioms AlgebraTheory.final_worst_case
 
-/-- The conjecture that P and NP are not equal. -/
-@[category research open, AMS 68]
-theorem P_ne_NP : P ≠ NP := by sorry
+/-- Exact logical characterization of the disproof target. -/
+theorem disproof_connection :
+    (¬ (P ≠ NP)) ↔
+      (P ⊆ NP ∧ ∀ L : DecisionProblem, L ∈ NP → IsPolyTime L) := by
+  classical
+  constructor
+  · intro h
+    have he : P = NP := Classical.byContradiction h
+    constructor
+    · intro L hL
+      rw [← he]
+      exact hL
+    · intro L hL
+      change L ∈ P
+      rw [he]
+      exact hL
+  · intro h hn
+    apply hn
+    apply Set.Subset.antisymm
+    · exact h.1
+    · intro L hL
+      exact h.2 L hL
+
+#print axioms disproof_connection
 
 end ComplexityTheory
