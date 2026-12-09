@@ -1,492 +1,140 @@
 import PSubsetNP
-import BusyETHCompose
 import FormalConjectures.Millennium.PvsNP
 import Mathlib
 
-/-! Integration of the checked algebraic lemmas and explicit final proof obligations. -/
+/-!
+# 가정 제거 진단 파일 (assumption-removal diagnostic)
 
-namespace ComplexityTheory
+이 파일은 `proofs/ComplexityTheory.P_ne_NP.lean` 을 **임시 진단 브랜치에서만** 대체한 것이다.
+`main` 과 `research/p-vs-np` 는 건드리지 않는다.
 
-namespace AlgebraTheory
+A. 제시된 `elimination_time_bound` 그대로 (hs, ht 를 인자로 받는 조건부 산술 보조정리).
+B. 그중 크기 상계 `hs` 를 빼면 같은 부등식은 **거짓**임을 커널로 반증 (sorry 없음).
+C. 제시된 `conditional_disproof` 그대로 (가정 7개 -> ¬P_ne_NP). sorry 없이 컴파일되는지 확인.
+D. 가정을 모두 빼고 `OMA.disproof` 를 시도했을 때 커널이 실제로 요구하는 목표.
+-/
 
+namespace BusyElimination
 
-theorem boolean_idempotence
-    (x : ℤ)
-    (h : x = 0 ∨ x = 1) :
-    x * x = x := by
-  rcases h with h | h <;> rw [h] <;> norm_num
+open ComplexityTheory
 
-theorem algebraic_elimination
-    (A B : ℤ) :
-    A + (A + B) = 2*A + B := by
-  ring
+/-! ## A. 제시된 산술 보조정리 (가정 hs, ht 를 인자로 받음) -/
 
-theorem polynomial_multiplication
-    (A B C D x : ℤ)
-    (h : x = 0 ∨ x = 1) :
-    (A + B*x)*(C + D*x) =
-      A*C + (A*D + B*C + B*D)*x := by
-  rcases h with h | h <;> rw [h] <;> ring
+theorem elimination_time_bound
+    (N C A k d : ℕ) (s t : ℕ → ℕ)
+    (hs : ∀ i < N, s i ≤ C * N ^ k)
+    (ht : ∀ i < N, t i ≤ A * (s i) ^ d) :
+    (∑ i ∈ Finset.range N, t i) ≤
+      (A * C ^ d) * N ^ (k * d + 1) := by
+  calc
+    (∑ i ∈ Finset.range N, t i)
+        ≤ ∑ _i ∈ Finset.range N, A * (C * N ^ k) ^ d := by
+          apply Finset.sum_le_sum
+          intro i hi
+          have h := Finset.mem_range.mp hi
+          exact (ht i h).trans
+            (Nat.mul_le_mul_left A (Nat.pow_le_pow_left (hs i h) d))
+    _ = (A * C ^ d) * N ^ (k * d + 1) := by
+          rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul]
+          have h1 : (C * N ^ k) ^ d = C ^ d * N ^ (k * d) := by
+            rw [mul_pow, ← pow_mul]
+          rw [h1, pow_succ]
+          ring
 
-theorem sat_preservation
-    (A B : ℕ) :
-    (A > 0 ∨ B > 0) ↔ A+B > 0 := by
-  omega
+#print axioms elimination_time_bound
 
-theorem independent_components
-    (A B : ℕ) :
-    A*B > 0 ↔ A > 0 ∧ B > 0 := by
-  constructor
-  · intro h
-    constructor
-    · by_contra hn
-      have ha : A = 0 := by omega
-      simp [ha] at h
-    · by_contra hn
-      have hb : B = 0 := by omega
-      simp [hb] at h
-  · intro h
-    exact Nat.mul_pos h.1 h.2
+/-! ## B. 크기 상계 `hs` 를 빼면 같은 결론은 거짓이다
 
-theorem duplicate_elimination
-    (A : ℤ)
-    (h : A = 0 ∨ A = 1) :
-    A*A = A := by
-  exact boolean_idempotence A h
+`hs` 없이는 `s` 가 임의의 함수이므로 `t` 도 임의로 클 수 있다. 아래는 그 반증이다.
+(N=2, C=1, A=1, k=0, d=0, s≡0, t≡5: 좌변 10, 우변 2) -/
 
-def timeCost (n : ℕ) : ℕ :=
-  (Nat.log2 n)^3
+theorem elimination_time_bound_without_size_hypothesis_fails :
+    ¬ (∀ (N C A k d : ℕ) (s t : ℕ → ℕ),
+        (∑ i ∈ Finset.range N, t i) ≤ (A * C ^ d) * N ^ (k * d + 1)) := by
+  intro h
+  have h2 := h 2 1 1 0 0 (fun _ => 0) (fun _ => 5)
+  simp at h2
 
-def spaceCost (n : ℕ) : ℕ :=
-  n^2
+#print axioms elimination_time_bound_without_size_hypothesis_fails
 
-theorem time_bound (n : ℕ) :
-    timeCost n = (Nat.log2 n)^3 := by
-  rfl
+/-! ## C. 제시된 조건부 정리 그대로 -/
 
-theorem space_bound (n : ℕ) :
-    spaceCost n = n^2 := by
-  rfl
-
-theorem time_polynomial_bound (n : ℕ) :
-    timeCost n ≤ n^3 := by
-  unfold timeCost
-  have h : Nat.log2 n ≤ n := Nat.log2_le_self n
-  gcongr
-
-theorem space_polynomial_bound (n : ℕ) :
-    spaceCost n ≤ n^2 := by
-  rfl
-
-theorem final_worst_case (n : ℕ) :
-    timeCost n ≤ n^3 ∧ spaceCost n ≤ n^2 := by
-  exact ⟨time_polynomial_bound n, space_polynomial_bound n⟩
-
-
-end AlgebraTheory
-
-#print axioms AlgebraTheory.final_worst_case
-
-/-- Exact logical characterization of the disproof target. -/
-theorem disproof_connection :
-    (¬ (P ≠ NP)) ↔
-      (P ⊆ NP ∧ ∀ L : DecisionProblem, L ∈ NP → IsPolyTime L) := by
-  classical
-  constructor
-  · intro h
-    have he : P = NP := Classical.byContradiction h
-    constructor
-    · intro L hL
-      rw [← he]
-      exact hL
-    · intro L hL
-      change L ∈ P
-      rw [he]
-      exact hL
-  · intro h hn
-    apply hn
-    apply Set.Subset.antisymm
-    · exact h.1
-    · intro L hL
-      exact h.2 L hL
-
-#print axioms disproof_connection
-
-/-- A polynomial-time verifier ignoring its witness proves NP membership. -/
-theorem np_membership_from_verifier (L : DecisionProblem)
-    (h : IsPolyTime (fun x : List Bool × List Bool => L x.1)) :
-    L ∈ NP := by
-  change ∃ (p : Polynomial ℕ), ∃ R : (List Bool × List Bool) → Bool,
-    IsPolyTime R ∧ ∀ x, L x ↔ ∃ w : List Bool, w.length ≤ p.eval x.length ∧ R (x, w)
-  refine ⟨0, fun x => L x.1, h, ?_⟩
-  intro x
-  constructor
-  · intro hx
-    exact ⟨[], by simp, hx⟩
-  · rintro ⟨w, hw, hx⟩
-    exact hx
-
-#print axioms np_membership_from_verifier
-
-/-- The exact official machine-level obligation for P membership. -/
-theorem computation_to_P_iff (L : DecisionProblem) :
-    L ∈ P ↔ Nonempty (Turing.TM2ComputableInPolyTime
-      (BitstringEncoding.bitEncode (α := List Bool))
-      (BitstringEncoding.bitEncode (α := Bool)) L) := by
-  rfl
-
-/-- The cost-model theorem alone does not encode a machine or a language. -/
-theorem cost_model_and_machine_connection (L : DecisionProblem) :
-    (∀ n : ℕ, AlgebraTheory.timeCost n ≤ n^3 ∧
-      AlgebraTheory.spaceCost n ≤ n^2) ∧
-      (L ∈ P ↔ IsPolyTime L) := by
-  exact ⟨AlgebraTheory.final_worst_case, Iff.rfl⟩
-
-/-- Number of possible square-free monomials on n variables. -/
-theorem squarefree_support_card (n : ℕ) :
-    ((Finset.range n).powerset).card = 2^n := by
-  simp
-
-#print axioms computation_to_P_iff
-#print axioms cost_model_and_machine_connection
-#print axioms squarefree_support_card
-
-
-/-- Node 1: a certified witness-free verifier for each P language gives P ⊆ NP. -/
-theorem p_subset_np_from_verifiers
-    (h : ∀ L : DecisionProblem, L ∈ P →
-      IsPolyTime (fun x : List Bool × List Bool => L x.1)) :
-    P ⊆ NP := by
-  intro L hL
-  exact np_membership_from_verifier L (h L hL)
-
-/-- Node 2: certified polynomial-time machines for NP languages give NP ⊆ P. -/
-theorem np_subset_p_from_machines
-    (h : ∀ L : DecisionProblem, L ∈ NP →
-      Nonempty (Turing.TM2ComputableInPolyTime
-        (BitstringEncoding.bitEncode (α := List Bool))
-        (BitstringEncoding.bitEncode (α := Bool)) L)) :
-    NP ⊆ P := by
-  intro L hL
-  exact (computation_to_P_iff L).mpr (h L hL)
-
-/-- The two inclusion nodes are exactly what the disproof target requires. -/
-theorem disproof_from_inclusions
-    (hP : P ⊆ NP) (hNP : NP ⊆ P) :
-    ¬ (P ≠ NP) := by
-  apply disproof_connection.mpr
-  constructor
-  · exact hP
-  · intro L hL
-    exact hNP hL
-
-
-/-- Connect the verifier and machine nodes to the official disproof target. -/
-theorem disproof_from_certificates
-    (hVerifier : ∀ L : DecisionProblem, L ∈ P →
-      IsPolyTime (fun x : List Bool × List Bool => L x.1))
-    (hMachine : ∀ L : DecisionProblem, L ∈ NP →
-      Nonempty (Turing.TM2ComputableInPolyTime
-        (BitstringEncoding.bitEncode (α := List Bool))
-        (BitstringEncoding.bitEncode (α := Bool)) L)) :
-    ¬ (P ≠ NP) := by
-  exact disproof_from_inclusions
-    (p_subset_np_from_verifiers hVerifier)
-    (np_subset_p_from_machines hMachine)
-
-
-/-- The reverse inclusion is precisely a uniform polynomial-time decider
-for every language specified by an NP verifier and witness bound. -/
-theorem np_subset_p_iff_verifier_deciders :
-    NP ⊆ P ↔
-    ∀ (p : Polynomial ℕ) (R : List Bool × List Bool → Bool),
-      IsPolyTime R →
-      ∀ L : DecisionProblem,
-        (∀ x, L x ↔ ∃ w : List Bool,
-          w.length ≤ p.eval x.length ∧ R (x, w)) →
-        IsPolyTime L := by
-  constructor
-  · intro h p R hR L hL
-    exact h ⟨p, R, hR, hL⟩
-  · intro h L hL
-    rcases hL with ⟨p, R, hR, hLR⟩
-    exact h p R hR L hLR
-
-/-- Connect the reverse verifier-decider node to the disproof target. -/
-theorem disproof_from_verifier_deciders
-    (hP : P ⊆ NP)
-    (h : ∀ (p : Polynomial ℕ) (R : List Bool × List Bool → Bool),
-      IsPolyTime R →
-      ∀ L : DecisionProblem,
-        (∀ x, L x ↔ ∃ w : List Bool,
-          w.length ≤ p.eval x.length ∧ R (x, w)) →
-        IsPolyTime L) :
-    ¬ (P ≠ NP) := by
-  exact disproof_from_inclusions hP
-    (np_subset_p_iff_verifier_deciders.mpr h)
-
-
-/-- A SAT decider yields the reverse inclusion once its polynomial-time
-certificate, NP reductions, and closure under composition are available. -/
-theorem np_subset_p_from_sat_reductions
+theorem sat_in_p_of_elimination
     (SAT : DecisionProblem)
-    (hSAT : SAT ∈ P)
-    (hRed : ∀ L ∈ NP, ∃ f : List Bool → List Bool,
-      IsPolyTime f ∧ ∀ x, L x = SAT (f x))
-    (hComp : ∀ (f : List Bool → List Bool) (g : DecisionProblem),
-      IsPolyTime f → g ∈ P → (fun x => g (f x)) ∈ P) :
-    NP ⊆ P := by
-  intro L hL
-  obtain ⟨f, hf, hEq⟩ := hRed L hL
-  have he : L = fun x => SAT (f x) := funext hEq
-  rw [he]
-  exact hComp f SAT hf hSAT
-
-/-- The SAT reduction path reaches the official disproof target. -/
-theorem disproof_from_sat_reductions
-    (SAT : DecisionProblem)
-    (hP : P ⊆ NP)
-    (hSAT : SAT ∈ P)
-    (hRed : ∀ L ∈ NP, ∃ f : List Bool → List Bool,
-      IsPolyTime f ∧ ∀ x, L x = SAT (f x))
-    (hComp : ∀ (f : List Bool → List Bool) (g : DecisionProblem),
-      IsPolyTime f → g ∈ P → (fun x => g (f x)) ∈ P) :
-    ¬ (P ≠ NP) := by
-  exact disproof_from_inclusions hP
-    (np_subset_p_from_sat_reductions SAT hSAT hRed hComp)
-
-
-/-- An actual certified polynomial-time decider gives P membership. -/
-theorem sat_in_p_of_polytime_decider
-    (SAT : DecisionProblem)
-    (M : Turing.TM2ComputableInPolyTime
-      (BitstringEncoding.bitEncode (α := List Bool))
-      (BitstringEncoding.bitEncode (α := Bool)) SAT) :
-    SAT ∈ P := by
-  exact (computation_to_P_iff SAT).mpr ⟨M⟩
-
-/-- Feed that decider into the SAT-reduction node. -/
-theorem np_subset_p_of_polytime_sat_decider
-    (SAT : DecisionProblem)
-    (M : Turing.TM2ComputableInPolyTime
-      (BitstringEncoding.bitEncode (α := List Bool))
-      (BitstringEncoding.bitEncode (α := Bool)) SAT)
-    (hRed : ∀ L ∈ NP, ∃ f : List Bool → List Bool,
-      IsPolyTime f ∧ ∀ x, L x = SAT (f x))
-    (hComp : ∀ (f : List Bool → List Bool) (g : DecisionProblem),
-      IsPolyTime f → g ∈ P → (fun x => g (f x)) ∈ P) :
-    NP ⊆ P := by
-  exact np_subset_p_from_sat_reductions SAT
-    (sat_in_p_of_polytime_decider SAT M) hRed hComp
-
-
-/-- An exact counting implementation yields SAT membership in P when its
-Boolean decision output has a polynomial-time certificate. -/
-theorem sat_in_p_of_exact_polytime_count
-    (count run : List Bool → ℕ) (SAT : DecisionProblem)
-    (hCount : ∀ x, run x = count x)
-    (hSAT : ∀ x, SAT x = decide (0 < count x))
-    (hPoly : IsPolyTime (fun x => decide (0 < run x))) :
-    SAT ∈ P := by
-  change IsPolyTime SAT
-  have he : SAT = fun x => decide (0 < run x) := by
-    funext x
-    rw [hSAT x, hCount x]
-  rw [he]
-  exact hPoly
-
-/-- Exact counting, polynomial-time decision, and NP reductions together
-supply the reverse inclusion. -/
-theorem np_subset_p_of_exact_polytime_count
-    (count run : List Bool → ℕ) (SAT : DecisionProblem)
-    (hCount : ∀ x, run x = count x)
-    (hSAT : ∀ x, SAT x = decide (0 < count x))
-    (hPoly : IsPolyTime (fun x => decide (0 < run x)))
-    (hRed : ∀ L ∈ NP, ∃ f : List Bool → List Bool,
-      IsPolyTime f ∧ ∀ x, L x = SAT (f x))
-    (hComp : ∀ (f : List Bool → List Bool) (g : DecisionProblem),
-      IsPolyTime f → g ∈ P → (fun x => g (f x)) ∈ P) :
-    NP ⊆ P := by
-  exact np_subset_p_from_sat_reductions SAT
-    (sat_in_p_of_exact_polytime_count count run SAT hCount hSAT hPoly)
-    hRed hComp
-
-
-/-- Complete dependency chain from exact counting to the official target. -/
-theorem disproof_from_exact_polytime_count
-    (count run : List Bool → ℕ) (SAT : DecisionProblem)
-    (hP : P ⊆ NP)
-    (hCount : ∀ x, run x = count x)
-    (hSAT : ∀ x, SAT x = decide (0 < count x))
-    (hPoly : IsPolyTime (fun x => decide (0 < run x)))
-    (hRed : ∀ L ∈ NP, ∃ f : List Bool → List Bool,
-      IsPolyTime f ∧ ∀ x, L x = SAT (f x))
-    (hComp : ∀ (f : List Bool → List Bool) (g : DecisionProblem),
-      IsPolyTime f → g ∈ P → (fun x => g (f x)) ∈ P) :
-    ¬ (P ≠ NP) := by
-  exact disproof_from_inclusions hP
-    (np_subset_p_of_exact_polytime_count count run SAT
-      hCount hSAT hPoly hRed hComp)
-
-/-- Executable enumeration of every witness of length at most n.
-This is a reference specification, not a polynomial-time implementation. -/
-def busyWitnessWords : Nat → List (List Bool)
-  | 0 => [[]]
-  | n+1 => [] :: ((busyWitnessWords n).map (List.cons false) ++
-                    (busyWitnessWords n).map (List.cons true))
-
-theorem busy_mem_witness_words (n : Nat) (w : List Bool) :
-    w ∈ busyWitnessWords n ↔ w.length ≤ n := by
-  induction n generalizing w with
-  | zero => cases w <;> simp [busyWitnessWords]
-  | succ n ih =>
-    cases w with
-    | nil => simp [busyWitnessWords]
-    | cons b w =>
-      cases b <;> simp [busyWitnessWords, List.mem_map, ih, Nat.succ_le_succ_iff]
-
-/-- The explicit verifier-count problem, on the original input encoding. -/
-def busyWitnessCount (p : Polynomial Nat)
-    (R : List Bool × List Bool → Bool) (x : List Bool) : Nat :=
-  ((busyWitnessWords (p.eval x.length)).filter (fun w => R (x,w))).length
-
-theorem busy_witness_count_pos (p : Polynomial Nat)
-    (R : List Bool × List Bool → Bool) (x : List Bool) :
-    0 < busyWitnessCount p R x ↔
-      ∃ w : List Bool, w.length ≤ p.eval x.length ∧ R (x,w) = true := by
-  unfold busyWitnessCount
-  let xs := (busyWitnessWords (p.eval x.length)).filter (fun w => R (x,w))
-  have hn : 0 < xs.length ↔ ∃ w, w ∈ xs := by
-    constructor
-    · intro h
-      cases he : xs with
-      | nil => simp [he] at h
-      | cons a l => exact ⟨a, by simp [he]⟩
-    · rintro ⟨a, ha⟩
-      cases he : xs with
-      | nil => simp [he] at ha
-      | cons b l => simp [he]
-  change 0 < xs.length ↔ _
-  rw [hn]
-  simp only [xs, List.mem_filter, busy_mem_witness_words]
-
-/-- Exact decision equivalence for every NP verifier. -/
-theorem busy_witness_decision_eq (L : DecisionProblem) (p : Polynomial Nat)
-    (R : List Bool × List Bool → Bool)
-    (hLR : ∀ x, L x ↔ ∃ w : List Bool,
-      w.length ≤ p.eval x.length ∧ R (x,w)) :
-    L = fun x => decide (0 < busyWitnessCount p R x) := by
-  funext x
-  have h : L x = true ↔ 0 < busyWitnessCount p R x :=
-    (hLR x).trans (busy_witness_count_pos p R x).symm
-  cases hx : L x <;> simp_all
-
-/-- Connect the existing BUSY exact-count composition to the verifier count.
-The preservation and backend correctness must be supplied by an implementation. -/
-theorem busy_witness_composed_decision {Residual : Type}
-    (L : DecisionProblem) (p : Polynomial Nat)
-    (R : List Bool × List Bool → Bool)
-    (hLR : ∀ x, L x ↔ ∃ w : List Bool,
-      w.length ≤ p.eval x.length ∧ R (x,w))
-    (reduce : List Bool → Residual) (factor : List Bool → Nat)
-    (residualCount backend : Residual → Nat)
-    (preserve : ∀ x, busyWitnessCount p R x = factor x * residualCount (reduce x))
-    (correct : ∀ y, backend y = residualCount y) :
-    L = fun x => decide (0 < factor x * backend (reduce x)) := by
-  funext x
-  have hL := congrFun (busy_witness_decision_eq L p R hLR) x
-  have hc := BusyETHCompose.compose (busyWitnessCount p R) residualCount
-    reduce factor backend preserve correct x
-  rw [hc]
-  exact hL
-
-/-- Exact count plus a genuine polynomial-time decision certificate yields
-the required official machine. The certificate is not a benchmark fit. -/
-theorem busy_witness_machine (L : DecisionProblem) (p : Polynomial Nat)
-    (R : List Bool × List Bool → Bool)
-    (hLR : ∀ x, L x ↔ ∃ w : List Bool,
-      w.length ≤ p.eval x.length ∧ R (x,w))
-    (hPoly : IsPolyTime (fun x => decide (0 < busyWitnessCount p R x))) :
-    Nonempty (Turing.TM2ComputableInPolyTime
-      (BitstringEncoding.bitEncode (α := List Bool))
-      (BitstringEncoding.bitEncode (α := Bool)) L) := by
-  apply (computation_to_P_iff L).mp
-  change IsPolyTime L
-  rw [busy_witness_decision_eq L p R hLR]
-  exact hPoly
-
-#print axioms busy_mem_witness_words
-#print axioms busy_witness_count_pos
-#print axioms busy_witness_decision_eq
-#print axioms busy_witness_composed_decision
-#print axioms busy_witness_machine
-
-/-- Lift an actual machine with a certified time bound to the official P class. -/
-theorem machine_timeCost_to_P (L : DecisionProblem)
     (M : Turing.TM2ComputableInTime
       (BitstringEncoding.bitEncode (α := List Bool))
-      (BitstringEncoding.bitEncode (α := Bool)) L)
-    (h : ∀ n : ℕ, M.time n ≤ AlgebraTheory.timeCost n) :
-    L ∈ P := by
-  apply (computation_to_P_iff L).mpr
+      (BitstringEncoding.bitEncode (α := Bool)) SAT)
+    (C A k d : ℕ) (s t : ℕ → ℕ → ℕ)
+    (hs : ∀ N i, i < N → s N i ≤ C * N ^ k)
+    (ht : ∀ N i, i < N → t N i ≤ A * (s N i) ^ d)
+    (hTime : ∀ N, M.time N ≤ ∑ i ∈ Finset.range N, t N i) :
+    SAT ∈ P := by
+  change Nonempty (Turing.TM2ComputableInPolyTime
+    (BitstringEncoding.bitEncode (α := List Bool))
+    (BitstringEncoding.bitEncode (α := Bool)) SAT)
   refine ⟨{ toTM2ComputableAux := M.toTM2ComputableAux
-            time := Polynomial.X ^ 3
+            time := Polynomial.C (A * C ^ d) * Polynomial.X ^ (k * d + 1)
             outputsFun := ?_ }⟩
   intro a
   have hr := M.outputsFun a
   refine { toEvalsTo := hr.toEvalsTo, steps_le_m := ?_ }
-  simp only [Polynomial.eval_pow, Polynomial.eval_X]
+  simp only [Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_pow,
+    Polynomial.eval_X]
   exact le_trans hr.steps_le_m
-    (le_trans (h _) (AlgebraTheory.time_polynomial_bound _))
+    (le_trans (hTime _) (elimination_time_bound _ C A k d _ _ (hs _) (ht _)))
 
-#print axioms machine_timeCost_to_P
-
-
-/-- Transfer a genuine machine execution bound to the verifier decision. -/
-theorem busy_witness_time_certificate (p : Polynomial Nat)
-    (R : List Bool × List Bool → Bool)
+theorem conditional_disproof
+    (SAT : DecisionProblem)
     (M : Turing.TM2ComputableInTime
       (BitstringEncoding.bitEncode (α := List Bool))
-      (BitstringEncoding.bitEncode (α := Bool))
-      (fun x => decide (0 < busyWitnessCount p R x)))
-    (h : ∀ n : Nat, M.time n ≤ AlgebraTheory.timeCost n) :
-    IsPolyTime (fun x => decide (0 < busyWitnessCount p R x)) := by
-  exact machine_timeCost_to_P _ M h
+      (BitstringEncoding.bitEncode (α := Bool)) SAT)
+    (C A k d : ℕ) (s t : ℕ → ℕ → ℕ)
+    (hs : ∀ N i, i < N → s N i ≤ C * N ^ k)
+    (ht : ∀ N i, i < N → t N i ≤ A * (s N i) ^ d)
+    (hTime : ∀ N, M.time N ≤ ∑ i ∈ Finset.range N, t N i)
+    (hCookLevin : SAT ∈ P → NP ⊆ P)
+    (hPNP : P ⊆ NP) :
+    ¬ (type_of% @ComplexityTheory.P_ne_NP) := by
+  change ¬ (P ≠ NP)
+  intro h
+  exact h (Set.Subset.antisymm hPNP
+    (hCookLevin (sat_in_p_of_elimination SAT M C A k d s t hs ht hTime)))
 
-#print axioms busy_witness_time_certificate
+#print axioms conditional_disproof
 
+/-! ## D-준비. 두 포함만 있으면 ¬P_ne_NP 가 닫힌다 (이것 자체는 가정 없이 증명) -/
 
-/-- Reuse an existing executable TM2 machine and its actual output traces.
-Unlike the specialized logarithmic adapter, this accepts any polynomial
-bound on the machine's own running time. -/
-theorem machine_polynomial_time_to_P (L : DecisionProblem)
-    (M : Turing.TM2ComputableInTime
-      (BitstringEncoding.bitEncode (α := List Bool))
-      (BitstringEncoding.bitEncode (α := Bool)) L)
-    (q : Polynomial Nat) (h : ∀ n : Nat, M.time n ≤ q.eval n) :
-    L ∈ P := by
-  apply (computation_to_P_iff L).mpr
-  refine ⟨{ toTM2ComputableAux := M.toTM2ComputableAux
-            time := q
-            outputsFun := ?_ }⟩
-  intro a
-  have hr := M.outputsFun a
-  exact { toEvalsTo := hr.toEvalsTo, steps_le_m := le_trans hr.steps_le_m (h _) }
-
-#print axioms machine_polynomial_time_to_P
-
-end ComplexityTheory
-
--- Exact official target. The remaining proof is the machine-level time
--- certificate for an exact verifier decision, not the enumeration runtime.
-theorem OMA.disproof : ¬ (type_of% @ComplexityTheory.P_ne_NP) := by
+theorem disproof_from_inclusions
+    (hp : ComplexityTheory.P ⊆ ComplexityTheory.NP)
+    (hq : ComplexityTheory.NP ⊆ ComplexityTheory.P) :
+    ¬ (type_of% @ComplexityTheory.P_ne_NP) := by
   change ¬ (ComplexityTheory.P ≠ ComplexityTheory.NP)
-  apply ComplexityTheory.disproof_from_inclusions ComplexityTheory.P_subset_NP'
-  apply ComplexityTheory.np_subset_p_from_machines
-  intro L hL
-  obtain ⟨p, R, hR, hLR⟩ := hL
-  apply ComplexityTheory.busy_witness_machine L p R hLR
-  apply ComplexityTheory.machine_polynomial_time_to_P
+  intro h
+  exact h (Set.Subset.antisymm hp hq)
+
+#print axioms disproof_from_inclusions
+
+end BusyElimination
+
+/-! ## D. 가정 없이 OMA.disproof 를 시도하면 커널이 정확히 무엇을 요구하는가 -/
+
+namespace OMA
+
+/-- 가정 없이 공식 목표를 닫으려는 시도. 남는 목표는 Lean 이 그대로 출력한다. -/
+theorem disproof : ¬ (type_of% @ComplexityTheory.P_ne_NP) := by
+  change ¬ (ComplexityTheory.P ≠ ComplexityTheory.NP)
+  intro h
+  refine h (Set.Subset.antisymm ?_ ?_)
   all_goals trace_state
 
-#print axioms OMA.disproof
+end OMA
+
+namespace OMA
+
+/-- `P ⊆ NP` 는 별도 인증서(`ComplexityTheory.P_subset_NP'`)로 이미 닫혀 있다고 하고,
+그러면 커널이 요구하는 나머지 목표는 `NP ⊆ P` 하나뿐임을 보여 준다. -/
+theorem disproof_with_certificate : ¬ (type_of% @ComplexityTheory.P_ne_NP) := by
+  apply BusyElimination.disproof_from_inclusions ComplexityTheory.P_subset_NP'
+  all_goals trace_state
+
+end OMA
