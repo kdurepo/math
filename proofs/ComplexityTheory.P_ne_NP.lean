@@ -1,3 +1,5 @@
+import PSubsetNP
+import BusyETHCompose
 import FormalConjectures.Millennium.PvsNP
 import Mathlib
 
@@ -326,13 +328,110 @@ theorem disproof_from_exact_polytime_count
     (np_subset_p_of_exact_polytime_count count run SAT
       hCount hSAT hPoly hRed hComp)
 
+/-- Executable enumeration of every witness of length at most n.
+This is a reference specification, not a polynomial-time implementation. -/
+def busyWitnessWords : Nat → List (List Bool)
+  | 0 => [[]]
+  | n+1 => [] :: ((busyWitnessWords n).map (List.cons false) ++
+                    (busyWitnessWords n).map (List.cons true))
+
+theorem busy_mem_witness_words (n : Nat) (w : List Bool) :
+    w ∈ busyWitnessWords n ↔ w.length ≤ n := by
+  induction n generalizing w with
+  | zero => cases w <;> simp [busyWitnessWords]
+  | succ n ih =>
+    cases w with
+    | nil => simp [busyWitnessWords]
+    | cons b w =>
+      cases b <;> simp [busyWitnessWords, List.mem_map, ih, Nat.succ_le_succ_iff]
+
+/-- The explicit verifier-count problem, on the original input encoding. -/
+def busyWitnessCount (p : Polynomial Nat)
+    (R : List Bool × List Bool → Bool) (x : List Bool) : Nat :=
+  ((busyWitnessWords (p.eval x.length)).filter (fun w => R (x,w))).length
+
+theorem busy_witness_count_pos (p : Polynomial Nat)
+    (R : List Bool × List Bool → Bool) (x : List Bool) :
+    0 < busyWitnessCount p R x ↔
+      ∃ w : List Bool, w.length ≤ p.eval x.length ∧ R (x,w) = true := by
+  unfold busyWitnessCount
+  let xs := (busyWitnessWords (p.eval x.length)).filter (fun w => R (x,w))
+  have hn : 0 < xs.length ↔ ∃ w, w ∈ xs := by
+    constructor
+    · intro h
+      cases he : xs with
+      | nil => simp [he] at h
+      | cons a l => exact ⟨a, by simp [he]⟩
+    · rintro ⟨a, ha⟩
+      cases he : xs with
+      | nil => simp [he] at ha
+      | cons b l => simp [he]
+  change 0 < xs.length ↔ _
+  rw [hn]
+  simp only [xs, List.mem_filter, busy_mem_witness_words]
+
+/-- Exact decision equivalence for every NP verifier. -/
+theorem busy_witness_decision_eq (L : DecisionProblem) (p : Polynomial Nat)
+    (R : List Bool × List Bool → Bool)
+    (hLR : ∀ x, L x ↔ ∃ w : List Bool,
+      w.length ≤ p.eval x.length ∧ R (x,w)) :
+    L = fun x => decide (0 < busyWitnessCount p R x) := by
+  funext x
+  have h : L x = true ↔ 0 < busyWitnessCount p R x :=
+    (hLR x).trans (busy_witness_count_pos p R x).symm
+  cases hx : L x <;> simp_all
+
+/-- Connect the existing BUSY exact-count composition to the verifier count.
+The preservation and backend correctness must be supplied by an implementation. -/
+theorem busy_witness_composed_decision {Residual : Type}
+    (L : DecisionProblem) (p : Polynomial Nat)
+    (R : List Bool × List Bool → Bool)
+    (hLR : ∀ x, L x ↔ ∃ w : List Bool,
+      w.length ≤ p.eval x.length ∧ R (x,w))
+    (reduce : List Bool → Residual) (factor : List Bool → Nat)
+    (residualCount backend : Residual → Nat)
+    (preserve : ∀ x, busyWitnessCount p R x = factor x * residualCount (reduce x))
+    (correct : ∀ y, backend y = residualCount y) :
+    L = fun x => decide (0 < factor x * backend (reduce x)) := by
+  funext x
+  have hL := congrFun (busy_witness_decision_eq L p R hLR) x
+  have hc := BusyETHCompose.compose (busyWitnessCount p R) residualCount
+    reduce factor backend preserve correct x
+  rw [hc]
+  exact hL
+
+/-- Exact count plus a genuine polynomial-time decision certificate yields
+the required official machine. The certificate is not a benchmark fit. -/
+theorem busy_witness_machine (L : DecisionProblem) (p : Polynomial Nat)
+    (R : List Bool × List Bool → Bool)
+    (hLR : ∀ x, L x ↔ ∃ w : List Bool,
+      w.length ≤ p.eval x.length ∧ R (x,w))
+    (hPoly : IsPolyTime (fun x => decide (0 < busyWitnessCount p R x))) :
+    Nonempty (Turing.TM2ComputableInPolyTime
+      (BitstringEncoding.bitEncode (α := List Bool))
+      (BitstringEncoding.bitEncode (α := Bool)) L) := by
+  apply (computation_to_P_iff L).mp
+  change IsPolyTime L
+  rw [busy_witness_decision_eq L p R hLR]
+  exact hPoly
+
+#print axioms busy_mem_witness_words
+#print axioms busy_witness_count_pos
+#print axioms busy_witness_decision_eq
+#print axioms busy_witness_composed_decision
+#print axioms busy_witness_machine
+
 end ComplexityTheory
 
--- Diagnostic attempt: retain the exact official goal, without automatic search.
--- The kernel must reject this file until both inclusions are proved.
+-- Exact official target. The remaining proof is the machine-level time
+-- certificate for an exact verifier decision, not the enumeration runtime.
 theorem OMA.disproof : ¬ (type_of% @ComplexityTheory.P_ne_NP) := by
   change ¬ (ComplexityTheory.P ≠ ComplexityTheory.NP)
-  apply ComplexityTheory.disproof_from_verifier_deciders
-  all_goals trace_state
+  apply ComplexityTheory.disproof_from_inclusions ComplexityTheory.P_subset_NP'
+  apply ComplexityTheory.np_subset_p_from_machines
+  intro L hL
+  obtain ⟨p, R, hR, hLR⟩ := hL
+  apply ComplexityTheory.busy_witness_machine L p R hLR
+  trace_state
 
 #print axioms OMA.disproof

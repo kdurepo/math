@@ -5,6 +5,7 @@ on:
     paths:
       - 'proofs/ComplexityTheory.P_ne_NP.lean'
       - '.github/workflows/oma-disproof.yml'
+      - 'BusyETHCompose.lean'
 permissions:
   contents: read
 jobs:
@@ -32,16 +33,8 @@ jobs:
           lake env lean -o PSubsetNP.olean PSubsetNP.lean
           export LEAN_PATH="$PWD:${LEAN_PATH:-}"
           cp ../proofs/ComplexityTheory.P_ne_NP.lean OMADisproofCheck.lean
-          # Connect the independently constructed machine proof to the official target.
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("OMADisproofCheck.lean")
-          s = p.read_text()
-          old = "  apply ComplexityTheory.disproof_from_verifier_deciders\n  all_goals trace_state"
-          new = "  apply ComplexityTheory.disproof_from_inclusions ComplexityTheory.P_subset_NP'\n  apply ComplexityTheory.np_subset_p_from_machines\n  intro L hL\n  obtain ⟨p, R, hR, hLR⟩ := hL\n  trace_state"
-          assert s.count(old) == 1, "OMA proof shape changed; inspect before connecting"
-          p.write_text("import PSubsetNP\n" + s.replace(old, new))
-          PY
+          cp ../BusyETHCompose.lean BusyETHCompose.lean
+          lake env lean -o BusyETHCompose.olean BusyETHCompose.lean
           printf '%s\n' 'import PSubsetNP' "#print axioms ComplexityTheory.P_subset_NP'" > CertificateCheck.lean
           lake env lean CertificateCheck.lean 2>&1 | tee ../p-subset-np.log
           python3 -c "import re; s=open('../p-subset-np.log').read(); m=re.search(r'depends on axioms: \\[([^\\]]*)\\]',s); assert m and set(x.strip() for x in m.group(1).split(',')) <= {'propext','Classical.choice','Quot.sound'}, s"
