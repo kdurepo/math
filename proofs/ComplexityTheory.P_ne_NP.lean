@@ -18,7 +18,8 @@ namespace BusyElimination
 
 open ComplexityTheory
 
-/-! ## A. 제시된 산술 보조정리 (가정 hs, ht 를 인자로 받음) -/
+/- 제시된 산술 보조정리 (가정 hs, ht 를 인자로 받음). 마지막 대수 단계에서
+   `nsmul_eq_mul` 이 `↑N` (Nat.cast) 을 남기므로 `push_cast` 로 지운 뒤 `ring`. -/
 
 theorem elimination_time_bound
     (N C A k d : ℕ) (s t : ℕ → ℕ)
@@ -36,6 +37,7 @@ theorem elimination_time_bound
             (Nat.mul_le_mul_left A (Nat.pow_le_pow_left (hs i h) d))
     _ = (A * C ^ d) * N ^ (k * d + 1) := by
           rw [Finset.sum_const, Finset.card_range, nsmul_eq_mul]
+          push_cast
           have h1 : (C * N ^ k) ^ d = C ^ d * N ^ (k * d) := by
             rw [mul_pow, ← pow_mul]
           rw [h1, pow_succ]
@@ -43,7 +45,7 @@ theorem elimination_time_bound
 
 #print axioms elimination_time_bound
 
-/-! ## B. 크기 상계 `hs` 를 빼면 같은 결론은 거짓이다
+/- B. 크기 상계 `hs` 를 빼면 같은 결론은 거짓이다
 
 `hs` 없이는 `s` 가 임의의 함수이므로 `t` 도 임의로 클 수 있다. 아래는 그 반증이다.
 (N=2, C=1, A=1, k=0, d=0, s≡0, t≡5: 좌변 10, 우변 2) -/
@@ -57,7 +59,7 @@ theorem elimination_time_bound_without_size_hypothesis_fails :
 
 #print axioms elimination_time_bound_without_size_hypothesis_fails
 
-/-! ## C. 제시된 조건부 정리 그대로 -/
+/- C. 제시된 조건부 정리 그대로 -/
 
 theorem sat_in_p_of_elimination
     (SAT : DecisionProblem)
@@ -95,14 +97,13 @@ theorem conditional_disproof
     (hCookLevin : SAT ∈ P → NP ⊆ P)
     (hPNP : P ⊆ NP) :
     ¬ (type_of% @ComplexityTheory.P_ne_NP) := by
-  change ¬ (P ≠ NP)
   intro h
   exact h (Set.Subset.antisymm hPNP
     (hCookLevin (sat_in_p_of_elimination SAT M C A k d s t hs ht hTime)))
 
 #print axioms conditional_disproof
 
-/-! ## D-준비. 두 포함만 있으면 ¬P_ne_NP 가 닫힌다 (이것 자체는 가정 없이 증명) -/
+/- D-준비. 두 포함만 있으면 ¬P_ne_NP 가 닫힌다 (이것 자체는 가정 없이 증명) -/
 
 theorem disproof_from_inclusions
     (hp : ComplexityTheory.P ⊆ ComplexityTheory.NP)
@@ -116,7 +117,7 @@ theorem disproof_from_inclusions
 
 end BusyElimination
 
-/-! ## D. 가정 없이 OMA.disproof 를 시도하면 커널이 정확히 무엇을 요구하는가 -/
+/- D. 가정 없이 OMA.disproof 를 시도하면 커널이 정확히 무엇을 요구하는가 -/
 
 namespace OMA
 
