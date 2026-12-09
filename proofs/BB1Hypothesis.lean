@@ -2,6 +2,9 @@ import PSubsetNP
 import FormalConjectures.Millennium.PvsNP
 import Mathlib
 import FormalConjectures.Wikipedia.GoldbachConjecture
+import FormalConjectures.Wikipedia.LegendreConjecture
+import FormalConjectures.Wikipedia.TwinPrimes
+import FormalConjectures.Wikipedia.CollatzConjecture
 
 /-! BB(1) blank-tape decision and the conditional reduction hypothesis.
 The reduction hypothesis is not an axiom or an unconditional P = NP proof. -/
@@ -228,8 +231,9 @@ theorem scanner_nonhalt :
       obtain ⟨i, hi⟩ := hx
       exact False.elim (h i.val ((BB1.accepts_correct (machine i.val)).mp hi))
 
-theorem official_goldbach_iff :
-    (∀ k : Nat, haltedBy k = false) ↔ type_of% @GoldbachConjecture.goldbach := by
+theorem goldbach_positive_iff :
+    (∀ k : Nat, haltedBy k = false) ↔
+      (∀ n : Nat, 2 < n → Even n → ∃ p q : Nat, Nat.Prime p ∧ Nat.Prime q ∧ n = p + q) := by
   rw [scanner_nonhalt]
   constructor
   · intro h n hn he
@@ -248,4 +252,80 @@ end GoldbachBB
 #print axioms GoldbachBB.pair_correct
 #print axioms GoldbachBB.machine_nonhalt
 #print axioms GoldbachBB.scanner_nonhalt
-#print axioms GoldbachBB.official_goldbach_iff
+#print axioms GoldbachBB.goldbach_positive_iff
+
+/-! Pointwise BB(1) encodings of three further conjectures.
+The equivalences do not prove the unbounded claims or bound the cost
+of producing the halt bit. -/
+namespace SeedBB
+
+def halts (b : Bool) : Prop :=
+  ∃ t : Nat, (BB1.run (BB1.encode b) t).halted = true
+
+theorem halt_iff (b : Bool) :
+    halts b ↔ b = true := by
+  unfold halts
+  rw [← BB1.accepts_correct, BB1.encode_correct]
+
+theorem nonhalt_iff (b : Bool) :
+    (¬ halts (!b)) ↔ b = true := by
+  rw [halt_iff]
+  cases b <;> decide
+
+def legendre (n : Nat) : Bool :=
+  decide (∃ p : Fin ((n + 1)^2),
+    n^2 < p.val ∧ Nat.Prime p.val)
+
+theorem legendre_correct (n : Nat) :
+    legendre n = true ↔
+      ∃ p ∈ Set.Ioo (n^2) ((n+1)^2), Nat.Prime p := by
+  unfold legendre
+  rw [decide_eq_true_eq]
+  constructor
+  · rintro ⟨p, hp, hprime⟩
+    exact ⟨p.val, ⟨hp, p.isLt⟩, hprime⟩
+  · rintro ⟨p, hp, hprime⟩
+    exact ⟨⟨p, hp.2⟩, hp.1, hprime⟩
+
+theorem legendre_iff :
+    (∀ n : Nat, 1 ≤ n → ¬ halts (!legendre n)) ↔
+    (∀ n : Nat, 1 ≤ n →
+      ∃ p ∈ Set.Ioo (n^2) ((n+1)^2), Nat.Prime p) := by
+  simp only [nonhalt_iff, legendre_correct]
+
+def twin (n : Nat) : Bool :=
+  decide (Nat.Prime n ∧ Nat.Prime (n + 2))
+
+theorem twin_iff :
+    (∀ n : Nat, ∃ p : Nat, n < p ∧ halts (twin p)) ↔
+    (∀ n : Nat, ∃ p : Nat,
+      n < p ∧ Nat.Prime p ∧ Nat.Prime (p + 2)) := by
+  simp only [halt_iff, twin, decide_eq_true_eq]
+
+theorem twin_infinite_iff :
+    {p : Nat | halts (twin p)}.Infinite ↔
+      {p : Nat | Nat.Prime p ∧ Nat.Prime (p + 2)}.Infinite := by
+  have he : {p : Nat | halts (twin p)} =
+      {p : Nat | Nat.Prime p ∧ Nat.Prime (p + 2)} := by
+    ext p
+    simp only [Set.mem_setOf_eq, halt_iff, twin, decide_eq_true_eq]
+  rw [he]
+
+def collatz (n t : Nat) : Bool :=
+  decide ((CollatzConjecture.collatzStep^[t]) n = 1)
+
+theorem collatz_iff :
+    (∀ n : Nat, 0 < n → ∃ t : Nat, halts (collatz n t)) ↔
+    (∀ n : Nat, 0 < n → ∃ t : Nat,
+      (CollatzConjecture.collatzStep^[t]) n = 1) := by
+  simp only [halt_iff, collatz, decide_eq_true_eq]
+
+end SeedBB
+
+#print axioms SeedBB.halt_iff
+#print axioms SeedBB.nonhalt_iff
+#print axioms SeedBB.legendre_correct
+#print axioms SeedBB.legendre_iff
+#print axioms SeedBB.twin_iff
+#print axioms SeedBB.twin_infinite_iff
+#print axioms SeedBB.collatz_iff
