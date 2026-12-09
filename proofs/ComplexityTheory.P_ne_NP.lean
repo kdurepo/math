@@ -421,6 +421,40 @@ theorem busy_witness_machine (L : DecisionProblem) (p : Polynomial Nat)
 #print axioms busy_witness_composed_decision
 #print axioms busy_witness_machine
 
+/-- Lift an actual machine with a certified time bound to the official P class. -/
+theorem machine_timeCost_to_P (L : DecisionProblem)
+    (M : Turing.TM2ComputableInTime
+      (BitstringEncoding.bitEncode (α := List Bool))
+      (BitstringEncoding.bitEncode (α := Bool)) L)
+    (h : ∀ n : ℕ, M.time n ≤ AlgebraTheory.timeCost n) :
+    L ∈ P := by
+  apply (computation_to_P_iff L).mpr
+  refine ⟨{ toTM2ComputableAux := M.toTM2ComputableAux
+            time := Polynomial.X ^ 3
+            outputsFun := ?_ }⟩
+  intro a
+  have hr := M.outputsFun a
+  refine { toEvalsTo := hr.toEvalsTo, steps_le_m := ?_ }
+  simp only [Polynomial.eval_pow, Polynomial.eval_X]
+  exact le_trans hr.steps_le_m
+    (le_trans (h _) (AlgebraTheory.time_polynomial_bound _))
+
+#print axioms machine_timeCost_to_P
+
+
+/-- Transfer a genuine machine execution bound to the verifier decision. -/
+theorem busy_witness_time_certificate (p : Polynomial Nat)
+    (R : List Bool × List Bool → Bool)
+    (M : Turing.TM2ComputableInTime
+      (BitstringEncoding.bitEncode (α := List Bool))
+      (BitstringEncoding.bitEncode (α := Bool))
+      (fun x => decide (0 < busyWitnessCount p R x)))
+    (h : ∀ n : Nat, M.time n ≤ AlgebraTheory.timeCost n) :
+    IsPolyTime (fun x => decide (0 < busyWitnessCount p R x)) := by
+  exact machine_timeCost_to_P _ M h
+
+#print axioms busy_witness_time_certificate
+
 end ComplexityTheory
 
 -- Exact official target. The remaining proof is the machine-level time
@@ -432,6 +466,7 @@ theorem OMA.disproof : ¬ (type_of% @ComplexityTheory.P_ne_NP) := by
   intro L hL
   obtain ⟨p, R, hR, hLR⟩ := hL
   apply ComplexityTheory.busy_witness_machine L p R hLR
+  -- A concrete machine and its execution bound are still required.
   trace_state
 
 #print axioms OMA.disproof
