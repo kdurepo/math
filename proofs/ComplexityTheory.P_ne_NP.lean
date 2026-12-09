@@ -455,6 +455,26 @@ theorem busy_witness_time_certificate (p : Polynomial Nat)
 
 #print axioms busy_witness_time_certificate
 
+
+/-- Reuse an existing executable TM2 machine and its actual output traces.
+Unlike the specialized logarithmic adapter, this accepts any polynomial
+bound on the machine's own running time. -/
+theorem machine_polynomial_time_to_P (L : DecisionProblem)
+    (M : Turing.TM2ComputableInTime
+      (BitstringEncoding.bitEncode (α := List Bool))
+      (BitstringEncoding.bitEncode (α := Bool)) L)
+    (q : Polynomial Nat) (h : ∀ n : Nat, M.time n ≤ q.eval n) :
+    L ∈ P := by
+  apply (computation_to_P_iff L).mpr
+  refine ⟨{ toTM2ComputableAux := M.toTM2ComputableAux
+            time := q
+            outputsFun := ?_ }⟩
+  intro a
+  have hr := M.outputsFun a
+  exact { toEvalsTo := hr.toEvalsTo, steps_le_m := le_trans hr.steps_le_m (h _) }
+
+#print axioms machine_polynomial_time_to_P
+
 end ComplexityTheory
 
 -- Exact official target. The remaining proof is the machine-level time
@@ -466,7 +486,7 @@ theorem OMA.disproof : ¬ (type_of% @ComplexityTheory.P_ne_NP) := by
   intro L hL
   obtain ⟨p, R, hR, hLR⟩ := hL
   apply ComplexityTheory.busy_witness_machine L p R hLR
-  apply ComplexityTheory.busy_witness_time_certificate p R
+  apply ComplexityTheory.machine_polynomial_time_to_P
   all_goals trace_state
 
 #print axioms OMA.disproof
