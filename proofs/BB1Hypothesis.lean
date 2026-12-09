@@ -113,7 +113,7 @@ theorem reverse_inclusion (h : Hypothesis) : NP ⊆ P := by
   exact hr
 
 theorem p_eq_np (h : Hypothesis) : P = NP := by
-  exact Set.Subset.antisymm ComplexityTheory.P_subset_NP (reverse_inclusion h)
+  exact Set.Subset.antisymm ComplexityTheory.P_subset_NP' (reverse_inclusion h)
 
 /-- For this two-machine encoding, the hypothesis is equivalent to the
 reverse inclusion, rather than an independently established shortcut. -/
