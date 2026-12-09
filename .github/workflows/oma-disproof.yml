@@ -6,6 +6,8 @@ on:
       - 'proofs/ComplexityTheory.P_ne_NP.lean'
       - '.github/workflows/oma-disproof.yml'
       - 'BusyETHCompose.lean'
+      - 'BusyETH.lean'
+      - 'busy-eth-minimal.sh'
 permissions:
   contents: read
 jobs:
@@ -48,3 +50,47 @@ jobs:
           path: |
             oma-disproof.log
             p-subset-np.log
+  verify_primitive:
+    name: Existing BUSY primitive machine certificate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Lean
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Restore compatible ETH checkpoint
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/busy-eth/.lake/build
+          key: eth-olean-v1-7ef5c0cc-ubuntu24-${{ github.run_id }}-${{ github.run_attempt }}-oma
+          restore-keys: |
+            eth-olean-v1-7ef5c0cc-ubuntu24-
+      - name: Verify existing machine and execution certificate
+        run: |
+          set -euo pipefail
+          bash -n busy-eth-minimal.sh
+          timeout --kill-after=30s 48m bash busy-eth-minimal.sh "$PWD" full "$RUNNER_TEMP/busy-eth" 2>&1 | tee primitive-check.log
+          grep -Fq 'FULL: Lean proof check completed' primitive-check.log
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          s = Path("primitive-check.log").read_text()
+          for name in ("backend_primitive_decision", "primitive_3SAT"):
+              m = re.search(r"'" + r"[^'\n]*\." + name + r"' depends on axioms:\s*\[([^\]]*)\]", s)
+              assert m, f"Missing axiom report: {name}"
+              assert {x.strip() for x in m[1].split(",") if x.strip()} <= {"propext", "Classical.choice", "Quot.sound"}, m[0]
+          assert "sorryAx" not in s
+          PY
+      - name: Save compiled checkpoint
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/busy-eth/.lake/build
+          key: eth-olean-v1-7ef5c0cc-ubuntu24-${{ github.run_id }}-${{ github.run_attempt }}-oma-saved
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: busy-primitive-certificate
+          path: primitive-check.log
