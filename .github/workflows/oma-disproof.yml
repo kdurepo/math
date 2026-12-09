@@ -38,7 +38,7 @@ jobs:
           p = Path("OMADisproofCheck.lean")
           s = p.read_text()
           old = "  apply ComplexityTheory.disproof_from_verifier_deciders\n  all_goals trace_state"
-          new = "  apply ComplexityTheory.disproof_from_verifier_deciders\n  · exact ComplexityTheory.P_subset_NP'\n  · trace_state"
+          new = "  apply ComplexityTheory.disproof_from_inclusions ComplexityTheory.P_subset_NP'\n  apply ComplexityTheory.np_subset_p_from_machines\n  intro L hL\n  obtain ⟨p, R, hR, hLR⟩ := hL\n  trace_state"
           assert s.count(old) == 1, "OMA proof shape changed; inspect before connecting"
           p.write_text("import PSubsetNP\n" + s.replace(old, new))
           PY
