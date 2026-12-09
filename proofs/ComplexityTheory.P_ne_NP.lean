@@ -466,7 +466,7 @@ theorem OMA.disproof : ¬ (type_of% @ComplexityTheory.P_ne_NP) := by
   intro L hL
   obtain ⟨p, R, hR, hLR⟩ := hL
   apply ComplexityTheory.busy_witness_machine L p R hLR
-  -- A concrete machine and its execution bound are still required.
-  trace_state
+  apply ComplexityTheory.busy_witness_time_certificate p R
+  all_goals trace_state
 
 #print axioms OMA.disproof
