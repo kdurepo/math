@@ -28,7 +28,7 @@ jobs:
         run: |
           set -euo pipefail
           lake exe cache get
-          lake build FormalConjectures.Millennium.PvsNP FormalConjectures.Wikipedia.GoldbachConjecture
+          lake build FormalConjectures.Millennium.PvsNP FormalConjectures.Wikipedia.GoldbachConjecture FormalConjectures.Wikipedia.LegendreConjecture FormalConjectures.Wikipedia.TwinPrimes FormalConjectures.Wikipedia.CollatzConjecture
           cp ../certificate/PSubsetNP.lean PSubsetNP.lean
           lake env lean -o PSubsetNP.olean PSubsetNP.lean
           export LEAN_PATH="$PWD:${LEAN_PATH:-}"
@@ -38,7 +38,7 @@ jobs:
           import re
           from pathlib import Path
           s = Path("../bb1-hypothesis.log").read_text()
-          for name in ("BB1.accepts_correct", "BB1.p_eq_np", "BB1.hypothesis_iff", "BB1.first_halt_iff", "BB1.busy_beaver_one", "GoldbachBB.pair_correct", "GoldbachBB.machine_nonhalt", "GoldbachBB.scanner_nonhalt", "GoldbachBB.official_goldbach_iff"):
+          for name in ("BB1.accepts_correct", "BB1.p_eq_np", "BB1.hypothesis_iff", "BB1.first_halt_iff", "BB1.busy_beaver_one", "GoldbachBB.pair_correct", "GoldbachBB.machine_nonhalt", "GoldbachBB.scanner_nonhalt", "GoldbachBB.goldbach_positive_iff", "SeedBB.halt_iff", "SeedBB.nonhalt_iff", "SeedBB.legendre_correct", "SeedBB.legendre_iff", "SeedBB.twin_iff", "SeedBB.twin_infinite_iff", "SeedBB.collatz_iff"):
               m = re.search(r"'" + re.escape(name) + r"' depends on axioms:\s*\[([^\]]*)\]", s)
               assert m, f"Missing axiom report: {name}"
               assert {x.strip() for x in m[1].split(",") if x.strip()} <= {"propext", "Classical.choice", "Quot.sound"}, m[0]
