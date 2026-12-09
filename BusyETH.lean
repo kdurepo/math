@@ -70,6 +70,32 @@ theorem backend_all (k : ℕ) (hk : 2 ≤ k) :
   refine ⟨t, out, htrace, hcount, hans, hhalt, hdecode, hlength, ?_, ht, hs⟩
   simpa only [decide_eq_true_eq] using SAT.count_pos_iff F
 
+/-- Reuse the original primitive machine and erase the located-space
+instrumentation. This provides an actual execution certificate on the
+normalized encoding, with the original (not polynomial) time bound. -/
+theorem backend_primitive_decision (k : ℕ) (hk : 2 ≤ k) :
+    ∃ (machine : Computation.PrimitiveMachine) (C A : ℝ) (d : ℕ),
+      0 < C ∧ 0 < A ∧ 0 < d ∧
+      ∀ (n : ℕ) (F : SAT.CNF (Fin n)), SAT.WidthAtMost k F →
+        ∃ (answer : Bool) (time : ℕ),
+          machine.OutputsInTime (Encoding.encodeCNF (reduce F)) answer time ∧
+          (answer = true ↔ SAT.Satisfiable F) ∧
+          (time : ℝ) ≤ SqrtLog.Statement.runtimeBound C A d
+            (Encoding.formulaBitLength (reduce F)) n := by
+  obtain ⟨M, ct, atape, C, A, S, d, e, hC, hA, hS, hd, he, run⟩ :=
+    backend_all k hk
+  refine ⟨M, C, A, d, hC, hA, hd, ?_⟩
+  intro n F hw
+  obtain ⟨t, out, htrace, hcount, hans, hhalt, hdecode, hlength, hsat, ht, hs⟩ :=
+    run n F hw
+  refine ⟨decide (0 < SAT.count F), t, ⟨out.config, ?_, hhalt⟩, hsat, ht⟩
+  exact ⟨t, le_rfl, locatedTrace_erase htrace⟩
+
+theorem primitive_3SAT := backend_primitive_decision 3 (by decide)
+
+#print axioms backend_primitive_decision
+#print axioms primitive_3SAT
+
 -- Algebraic lemma: adding a polynomial overhead keeps the exponential scale.
 -- This is a numerical inequality, not a proof of a preprocessing machine.
 theorem add_polynomial_overhead (x z B C p t : ℝ) (d q : ℕ)
