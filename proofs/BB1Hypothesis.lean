@@ -126,8 +126,50 @@ theorem hypothesis_iff : Hypothesis ↔ P = NP := by
     rw [h]
     exact hL
 
+/-- First entry into the halting state, measured in transitions. -/
+def FirstHaltsAt (M : Machine) (k : Nat) : Prop :=
+  (run M k).halted = true ∧
+    ∀ j : Nat, j < k → (run M j).halted = false
+
+/-- Every halting one-state, two-symbol blank-tape machine stops at step 1. -/
+theorem first_halt_iff (M : Machine) (k : Nat) :
+    FirstHaltsAt M k ↔ k = 1 ∧ accepts M = true := by
+  constructor
+  · rintro ⟨hh, hb⟩
+    have ha := (accepts_correct M).mpr ⟨k, hh⟩
+    have h1 : (run M 1).halted = true := by
+      simpa [run, step, initial, accepts] using ha
+    have hk0 : k ≠ 0 := by
+      intro hz
+      subst k
+      simp [run, initial] at hh
+    have hle : k ≤ 1 := by
+      by_contra hn
+      have hf := hb 1 (by omega)
+      simp [h1] at hf
+    exact ⟨by omega, ha⟩
+  · rintro ⟨rfl, ha⟩
+    refine ⟨?_, ?_⟩
+    · simpa [run, step, initial, accepts] using ha
+    · intro j hj
+      have hj0 : j = 0 := by omega
+      subst j
+      rfl
+
+/-- The maximum first-halting time is exactly 1: both attainment and upper bound. -/
+theorem busy_beaver_one :
+    (∃ M : Machine, FirstHaltsAt M 1) ∧
+    ∀ (M : Machine) (k : Nat), FirstHaltsAt M k → k ≤ 1 := by
+  constructor
+  · exact ⟨encode true, (first_halt_iff (encode true) 1).mpr ⟨rfl, rfl⟩⟩
+  · intro M k h
+    exact le_of_eq ((first_halt_iff M k).mp h).1
+
 end BB1
 
 #print axioms BB1.accepts_correct
 #print axioms BB1.p_eq_np
 #print axioms BB1.hypothesis_iff
+
+#print axioms BB1.first_halt_iff
+#print axioms BB1.busy_beaver_one
