@@ -14,7 +14,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Checkout Formal Conjectures
-        run: git clone --depth 1 https://github.com/google-deepmind/formal-conjectures.git upstream
+        run: |
+          git clone https://github.com/google-deepmind/formal-conjectures.git upstream
+          git -C upstream checkout --detach 2424bb480c590237ffbb2cc831ae4cb8977e045a
+          git clone https://github.com/AItoBit/p-subset-np.git certificate
+          git -C certificate checkout --detach beaeee15c37af6efac518426e117861c00ff3acc
       - name: Install Lean
         run: |
           curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
@@ -24,7 +28,23 @@ jobs:
         run: |
           lake exe cache get
           lake build FormalConjectures.Millennium.PvsNP
+          cp ../certificate/PSubsetNP.lean PSubsetNP.lean
+          lake env lean -o PSubsetNP.olean PSubsetNP.lean
+          export LEAN_PATH="$PWD:${LEAN_PATH:-}"
           cp ../proofs/ComplexityTheory.P_ne_NP.lean OMADisproofCheck.lean
+          # Connect the independently constructed machine proof to the official target.
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("OMADisproofCheck.lean")
+          s = p.read_text()
+          old = "  apply ComplexityTheory.disproof_from_verifier_deciders\n  all_goals trace_state"
+          new = "  apply ComplexityTheory.disproof_from_verifier_deciders\n  · exact ComplexityTheory.P_subset_NP'\n  · trace_state"
+          assert s.count(old) == 1, "OMA proof shape changed; inspect before connecting"
+          p.write_text("import PSubsetNP\n" + s.replace(old, new))
+          PY
+          printf '%s\n' 'import PSubsetNP' "#print axioms ComplexityTheory.P_subset_NP'" > CertificateCheck.lean
+          lake env lean CertificateCheck.lean 2>&1 | tee ../p-subset-np.log
+          python3 -c "import re; s=open('../p-subset-np.log').read(); m=re.search(r'depends on axioms: \\[([^\\]]*)\\]',s); assert m and set(x.strip() for x in m.group(1).split(',')) <= {'propext','Classical.choice','Quot.sound'}, s"
           set -o pipefail
           lake env lean OMADisproofCheck.lean 2>&1 | tee ../oma-disproof.log
           if grep -q 'sorryAx' ../oma-disproof.log; then exit 1; fi
@@ -32,4 +52,6 @@ jobs:
         if: always()
         with:
           name: oma-disproof
-          path: oma-disproof.log
+          path: |
+            oma-disproof.log
+            p-subset-np.log
