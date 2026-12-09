@@ -1,6 +1,7 @@
 import PSubsetNP
 import FormalConjectures.Millennium.PvsNP
 import Mathlib
+import FormalConjectures.Wikipedia.GoldbachConjecture
 
 /-! BB(1) blank-tape decision and the conditional reduction hypothesis.
 The reduction hypothesis is not an axiom or an unconditional P = NP proof. -/
@@ -173,3 +174,78 @@ end BB1
 
 #print axioms BB1.first_halt_iff
 #print axioms BB1.busy_beaver_one
+
+/-! Goldbach counterexample scanner: the BB(1) classifier is reused for
+each even input. The global nonhalting claim remains the open problem. -/
+namespace GoldbachBB
+
+def pairExists (n : Nat) : Bool :=
+  decide (∃ p : Fin (n + 1), ∃ q : Fin (n + 1),
+    Nat.Prime p.val ∧ Nat.Prime q.val ∧ n = p.val + q.val)
+
+theorem pair_correct (n : Nat) :
+    pairExists n = true ↔ ∃ p q : Nat, Nat.Prime p ∧ Nat.Prime q ∧ n = p + q := by
+  unfold pairExists
+  rw [decide_eq_true_eq]
+  constructor
+  · rintro ⟨p, q, hp, hq, he⟩
+    exact ⟨p.val, q.val, hp, hq, he⟩
+  · rintro ⟨p, q, hp, hq, he⟩
+    exact ⟨⟨p, by omega⟩, ⟨q, by omega⟩, hp, hq, he⟩
+
+def machine (k : Nat) : BB1.Machine :=
+  BB1.encode (!pairExists (2 * k + 4))
+
+theorem machine_nonhalt (k : Nat) :
+    (¬ ∃ t : Nat, (BB1.run (machine k) t).halted = true) ↔
+    ∃ p q : Nat, Nat.Prime p ∧ Nat.Prime q ∧ 2 * k + 4 = p + q := by
+  rw [← BB1.accepts_correct, machine, BB1.encode_correct, ← pair_correct]
+  cases pairExists (2 * k + 4) <;> decide
+
+/-- A scanner halts by stage k iff a counterexample was found among
+the first k+1 even inputs. This is a finite executable decision. -/
+def haltedBy (k : Nat) : Bool :=
+  decide (∃ i : Fin (k + 1), BB1.accepts (machine i.val) = true)
+
+theorem scanner_nonhalt :
+    (∀ k : Nat, haltedBy k = false) ↔
+    (∀ k : Nat, ¬ ∃ t : Nat, (BB1.run (machine k) t).halted = true) := by
+  constructor
+  · intro h k ht
+    have ha := (BB1.accepts_correct (machine k)).mpr ht
+    have hd : haltedBy k = true := by
+      unfold haltedBy
+      exact decide_eq_true ⟨⟨k, Nat.lt_succ_self k⟩, ha⟩
+    have hf := h k
+    rw [hd] at hf
+    contradiction
+  · intro h k
+    cases he : haltedBy k with
+    | false => rfl
+    | true =>
+      have hx : ∃ i : Fin (k + 1), BB1.accepts (machine i.val) = true := by
+        simpa only [haltedBy, decide_eq_true_eq] using he
+      obtain ⟨i, hi⟩ := hx
+      exact False.elim (h i.val ((BB1.accepts_correct (machine i.val)).mp hi))
+
+theorem official_goldbach_iff :
+    (∀ k : Nat, haltedBy k = false) ↔ type_of% @GoldbachConjecture.goldbach := by
+  rw [scanner_nonhalt]
+  constructor
+  · intro h n hn he
+    obtain ⟨a, ha⟩ := he
+    have hn' : n = 2 * (a - 2) + 4 := by omega
+    rw [hn']
+    exact (machine_nonhalt (a - 2)).mp (h (a - 2))
+  · intro h k
+    apply (machine_nonhalt k).mpr
+    apply h (2 * k + 4)
+    · omega
+    · exact ⟨k + 2, by omega⟩
+
+end GoldbachBB
+
+#print axioms GoldbachBB.pair_correct
+#print axioms GoldbachBB.machine_nonhalt
+#print axioms GoldbachBB.scanner_nonhalt
+#print axioms GoldbachBB.official_goldbach_iff
