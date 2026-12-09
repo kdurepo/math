@@ -1,0 +1,51 @@
+name: BB1 reduction hypothesis verification
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'proofs/BB1Hypothesis.lean'
+      - '.github/workflows/bb1-hypothesis.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Checkout pinned Formal Conjectures and P subset NP certificate
+        run: |
+          git clone https://github.com/google-deepmind/formal-conjectures.git upstream
+          git -C upstream checkout --detach 2424bb480c590237ffbb2cc831ae4cb8977e045a
+          git clone https://github.com/AItoBit/p-subset-np.git certificate
+          git -C certificate checkout --detach beaeee15c37af6efac518426e117861c00ff3acc
+      - name: Install Lean
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Verify BB1 hypothesis and audit axioms
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          lake exe cache get
+          lake build FormalConjectures.Millennium.PvsNP
+          cp ../certificate/PSubsetNP.lean PSubsetNP.lean
+          lake env lean -o PSubsetNP.olean PSubsetNP.lean
+          export LEAN_PATH="$PWD:${LEAN_PATH:-}"
+          cp ../proofs/BB1Hypothesis.lean BB1Hypothesis.lean
+          lake env lean BB1Hypothesis.lean 2>&1 | tee ../bb1-hypothesis.log
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          s = Path("../bb1-hypothesis.log").read_text()
+          for name in ("accepts_correct", "p_eq_np", "hypothesis_iff"):
+              m = re.search(r"'BB1\." + name + r"' depends on axioms:\s*\[([^\]]*)\]", s)
+              assert m, f"Missing axiom report: {name}"
+              assert {x.strip() for x in m[1].split(",") if x.strip()} <= {"propext", "Classical.choice", "Quot.sound"}, m[0]
+          assert "sorryAx" not in s
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bb1-hypothesis
+          path: bb1-hypothesis.log
