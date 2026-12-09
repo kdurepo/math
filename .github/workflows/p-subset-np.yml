@@ -1,0 +1,36 @@
+name: P subset NP certificate
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/p-subset-np.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout pinned independent certificate
+        run: |
+          git clone https://github.com/AItoBit/p-subset-np.git certificate
+          git -C certificate checkout --detach beaeee15c37af6efac518426e117861c00ff3acc
+      - name: Install Lean
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Build and inspect certificate axioms
+        working-directory: certificate
+        run: |
+          set -euo pipefail
+          lake update
+          lake exe cache get
+          lake build
+          printf '%s\n' 'import PSubsetNP' "#print axioms ComplexityTheory.P_subset_NP'" > CertificateCheck.lean
+          lake env lean CertificateCheck.lean 2>&1 | tee ../p-subset-np.log
+          python3 -c "import re; s=open('../p-subset-np.log').read(); m=re.search(r'depends on axioms: \\[([^\\]]*)\\]',s); assert m and set(x.strip() for x in m.group(1).split(',')) <= {'propext','Classical.choice','Quot.sound'}, s"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p-subset-np
+          path: p-subset-np.log
