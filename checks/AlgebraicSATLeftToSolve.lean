@@ -91,3 +91,57 @@ end AlgebraicSAT
 
 -- Submission target, not claimed as proved:
 #check (¬ (type_of% @ComplexityTheory.P_ne_NP))
+
+
+-- Research certificate: XOR recurrence and exact semantic complex amplitude.
+-- Not an unconditional proof of P = NP.
+namespace ComplexSAT
+open scoped BigOperators
+noncomputable section
+abbrev Mask (n : ℕ) := Fin n → ZMod 2
+abbrev Coeff (n : ℕ) := Mask n → ℝ
+def delta {n : ℕ} : Coeff n := fun a => if a = 0 then 1 else 0
+def conv {n : ℕ} (c d : Coeff n) : Coeff n :=
+  fun a => ∑ b : Mask n, c b * d (a + b)
+def D {n : ℕ} : List (Coeff n) → Coeff n
+  | [] => delta
+  | c :: cs => conv c (D cs)
+def ct {n : ℕ} (cs : List (Coeff n)) : ℝ := D cs 0
+def amplitude (p : ℝ) : ℂ := ⟨Real.sqrt (1-p), Real.sqrt p⟩
+theorem recurrence {n : ℕ} (c : Coeff n) (cs : List (Coeff n)) (a : Mask n) :
+    D (c :: cs) a = ∑ b : Mask n, c b * D cs (a+b) := by rfl
+theorem amplitude_positive (p : ℝ) : 0 < (amplitude p).im ↔ 0 < p := by
+  exact Real.sqrt_pos
+abbrev Assignment (n : ℕ) := Fin n → Bool
+abbrev Literal (n : ℕ) := Fin n × Bool
+abbrev CNF (n : ℕ) := List (List (Literal n))
+def eval {n : ℕ} (f : CNF n) (x : Assignment n) : Bool :=
+  f.all (fun c => c.any (fun l => x l.1 == l.2))
+def sat {n : ℕ} (f : CNF n) : Prop := ∃ x : Assignment n, eval f x = true
+def count {n : ℕ} (f : CNF n) : ℕ :=
+  (Finset.univ.filter (fun x : Assignment n => eval f x = true)).card
+def probability {n : ℕ} (f : CNF n) : ℝ :=
+  (count f : ℝ) / (2 : ℝ)^n
+theorem count_positive {n : ℕ} (f : CNF n) : 0 < count f ↔ sat f := by
+  unfold count sat
+  rw [Finset.card_pos]
+  simp [Finset.Nonempty]
+theorem probability_positive {n : ℕ} (f : CNF n) :
+    0 < probability f ↔ sat f := by
+  unfold probability
+  rw [div_pos_iff_of_pos_right (by positivity : 0 < (2 : ℝ)^n)]
+  exact_mod_cast count_positive f
+theorem sat_iff_amplitude {n : ℕ} (f : CNF n) :
+    sat f ↔ 0 < (amplitude (probability f)).im := by
+  rw [amplitude_positive, probability_positive]
+-- The clause encoding to ct equality requires a separate formal proof.
+theorem ct_bridge {n : ℕ} (f : CNF n) (cs : List (Coeff n))
+    (h : ct cs = probability f) :
+    sat f ↔ 0 < (amplitude (ct cs)).im := by
+  rw [h]
+  exact sat_iff_amplitude f
+end
+end ComplexSAT
+#print axioms ComplexSAT.recurrence
+#print axioms ComplexSAT.sat_iff_amplitude
+#print axioms ComplexSAT.ct_bridge
