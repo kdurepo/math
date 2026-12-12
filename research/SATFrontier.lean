@@ -63,9 +63,34 @@ theorem polyBudget (n w a b work : ℕ)
   rw [pow_add]
   exact cost.trans (Nat.mul_le_mul_right _ states)
 
+
+-- With pairs processed together, only the two possible values of z matter.
+def pairKey (xs : List (Bool × Bool)) (z : Bool) : Bool :=
+  xs.all fun p => !(p.1 == z && p.2 == z)
+
+theorem pairMerge (a b : List (Bool × Bool)) (h : pairKey a = pairKey b)
+    (tail : List (Bool × Bool)) (z : Bool) :
+    pairKey (a ++ tail) z = pairKey (b ++ tail) z := by
+  have he := congrFun h z
+  simp only [pairKey, List.all_append] at he ⊢
+  rw [he]
+
+theorem pairCard : Fintype.card (Bool → Bool) = 4 := by
+  simp
+
+theorem pairCorrect {n : ℕ} (x y : Fin n → Bool) (z : Bool) :
+    pairKey (List.ofFn fun i => (x i, y i)) z = true ↔ residual x (y,z) := by
+  simp [pairKey, List.all_eq_true, List.mem_ofFn, residual]
+  apply forall_congr'
+  intro i
+  cases x i <;> cases y i <;> cases z <;> decide
+
 end SATFrontier
 #print axioms SATFrontier.eliminateAll
 #print axioms SATFrontier.merge
 #print axioms SATFrontier.distinct
 #print axioms SATFrontier.keyBound
 #print axioms SATFrontier.polyBudget
+#print axioms SATFrontier.pairMerge
+#print axioms SATFrontier.pairCard
+#print axioms SATFrontier.pairCorrect
