@@ -19,7 +19,59 @@ def instance(t):
     return t+7+2*s, [tuple((abs(x)-1, x > 0) for x in c) for c in clauses]
 
 
+def rings(k, t):
+    # Opposite pivot signs activate two disjoint odd cycles.
+    clauses = []
+    for sign, start in [(1,2),(-1,k+2)]:
+        for i in range(k):
+            u, v = start+i, start+(i+1)%k
+            clauses.extend([(sign,u,v),(sign,-u,-v)])
+    s = t+2*k+5
+    for j in range(s):
+        left = 2*k+2+t+j
+        a = 2+j%(2*k)
+        clauses.extend([(a,left,left+s),(-a,-left,-left-s)])
+        for i in range(1,t+1):
+            x, right = 2*k+1+i, 2*k+2+t+s+(j+i)%s
+            clauses.extend([(x,left,right),(-x,-left,-right)])
+    return 2*k+1+t+2*s,[tuple((abs(v)-1,v>0) for v in c) for c in clauses]
+
+
 class TestCore(unittest.TestCase):
+    def test_balanced_rings(self):
+        solver = UnifiedHybridSATSolver()
+        for k, t in [(13,2),(13,4),(13,6),(13,8),(13,10),(51,12)]:
+            n, cnf = rings(k,t)
+            self.assertIs(solver.solve_polynomial(n,cnf)[0],False)
+            self.assertIs(solver.solve(n,cnf,strict_exact=True)[0],False)
+            self.assertEqual(solver.nodes,1)
+            self.assertEqual(solver.unsat_core,
+                             frozenset(map(frozenset,solver.to_int_cnf(cnf[:4*k]))))
+
+    def test_one_failed_side_is_not_a_refutation(self):
+        solver = UnifiedHybridSATSolver()
+        for k in (5, 6, 13):
+            _, cnf = rings(k,0)
+            ring = cnf[:4*k]
+            for candidate in (ring[1:],ring[:-1]):
+                self.assertIsNot(solver.solve_polynomial(2*k+1,candidate)[0],False)
+                ok, model = solver.solve(2*k+1,candidate)
+                self.assertTrue(ok)
+                self.assertTrue(verify_cnf(candidate,model))
+                self.assertIsNone(solver.unsat_core)
+
+    def test_random_ternary_groups(self):
+        solver = UnifiedHybridSATSolver()
+        rng = random.Random(594)
+        for _ in range(300):
+            n = rng.randrange(3,9)
+            F = [((0, bool(i%2)),) + tuple((v, bool(rng.getrandbits(1)))
+                 for v in rng.sample(range(1,n),2)) for i in range(rng.randrange(8,40))]
+            sat = any(verify_cnf(F,dict(enumerate(bits)))
+                      for bits in product((False,True),repeat=n))
+            clauses = solver.normalize(solver.to_int_cnf(F))
+            self.assertEqual(solver._root_refuted(clauses), not sat)
+
     def test_connected(self):
         rng = random.Random(57)
         solver = UnifiedHybridSATSolver()

@@ -361,6 +361,35 @@ class UnifiedHybridSATSolver:
             model[v] = need_true
         return True, model
 
+    def _root_refuted(self, F):
+        if self._imbalanced_core(F):
+            return True
+        # For each signed literal l collect the binary clauses forced when l
+        # is false. Each ternary clause contributes exactly three entries.
+        groups = defaultdict(list)
+        for clause in F:
+            if len(clause) == 3:
+                self.events += 3
+                for lit in clause:
+                    groups[lit].append(clause)
+        for v, positive in groups.items():
+            if v < 0:
+                continue
+            negative = groups.get(-v, ())
+            # Two binary literals on distinct variables rule out one quarter
+            # of assignments, so fewer than four clauses cannot refute a side.
+            if min(len(positive), len(negative)) < 4:
+                continue
+            for lit, group in ((v, positive), (-v, negative)):
+                self.events += len(group)
+                if self.solve_2sat([c - {lit} for c in group])[0]:
+                    break
+            else:
+                # Both values impossible. Retain original clauses for replay.
+                self.unsat_core = frozenset(positive + negative)
+                return True
+        return False
+
     def _imbalanced_core(self, F):
         """Use sign counts only to select a small candidate, never to infer UNSAT."""
         balance = Counter()
@@ -416,7 +445,7 @@ class UnifiedHybridSATSolver:
             status, model = self.solve_2sat(F) if all(len(c) <= 2 for c in F) else self.solve_horn(F)
             return status, model, False
         if (depth == 0 and self.optimized and (max_nodes is None or self.nodes <= max_nodes)
-                and self._imbalanced_core(F)):
+                and self._root_refuted(F)):
             self.root_variables = len({abs(v) for c in F for v in c})
             self.root_clauses = len(F)
             return False, {}, False
@@ -510,7 +539,7 @@ class UnifiedHybridSATSolver:
         if n < 0 or any(not isinstance(v,int) or not 0 <= v < n or not isinstance(p,bool) for c in cnf for v,p in c):
             raise ValueError("Invalid CNF")
         F = self.normalize(self.to_int_cnf(cnf))
-        if self.optimized and self._imbalanced_core(F):
+        if self.optimized and self._root_refuted(F):
             return False, {}
         F, fixed = self.propagate(F)
         if F is None:
