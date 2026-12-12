@@ -623,5 +623,54 @@ theorem normalized_exact (n : ℕ) (hn : 0 < n) :
     rw [d,out]
     exact cost
 #print axioms normalized_exact
+
+-- A bounded prefix test. The fallback remains correct on arbitrary CNF.
+def conflict4 (f : Rows ℕ) : Bool :=
+  match f with
+  | [(i,b)] :: _ :: _ :: [(j,c)] :: _ => decide (i = j ∧ b ≠ c)
+  | _ => false
+
+theorem conflict4_sound (f : Rows ℕ) (hit : conflict4 f = true) :
+    ¬ Sat (asFormula f) := by
+  unfold conflict4 at hit
+  split at hit
+  · rename_i i b r s j c rest
+    obtain ⟨e,ne⟩ := of_decide_eq_true hit
+    subst j
+    intro sat
+    obtain ⟨a,h⟩ := (sat_rows _).mp sat
+    have hb := h [(i,b)] (by simp)
+    have hc := h [(i,c)] (by simp)
+    simp at hb hc
+    exact ne (hb.symm.trans hc)
+  · contradiction
+
+def shortcut (f : Rows ℕ) : Bool × ℕ :=
+  if conflict4 f then (false,0) else profile f.dedup
+
+theorem shortcut_spec (f : Rows ℕ) :
+    (shortcut f).1 = true ↔ Sat (asFormula f) := by
+  unfold shortcut
+  split
+  · rename_i hit
+    simp [conflict4_sound f hit]
+  · have link : (profile f.dedup).1 = normalizedSat f :=
+      (measure_spec (residual f.dedup) (varList (residual f.dedup)).dedup (fun _ => false)).1
+    rw [link,normalized_spec]
+
+theorem same_input_separation (n : ℕ) (hn : 0 < n) :
+    let f := stress (List.range n)
+    profile f.dedup = (false,2^n) ∧ shortcut f = (false,0) := by
+  obtain ⟨_,_,no,eq⟩ := normalized_exact n hn
+  have neg : normalizedSat (stress (List.range n)) = false :=
+    Bool.eq_false_iff.mpr (fun h => no ((normalized_spec _).mp h))
+  rw [neg] at eq
+  refine ⟨eq,?_⟩
+  cases h : List.range n with
+  | nil => have len := congrArg List.length h; simp at len; omega
+  | cons i xs => simp [shortcut,conflict4,stress]
+
+#print axioms shortcut_spec
+#print axioms same_input_separation
 end Eliminate
 end OMA.SwitchProjection
