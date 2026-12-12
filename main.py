@@ -26,6 +26,7 @@ class UnifiedHybridSATSolver:
         self.reset_stats()
 
     def reset_stats(self):
+        self.unsat_core = None  # signed, 1-based clauses from the normalized input
         self.cache = {}
         self.root_variables = None
         self.root_clauses = None
@@ -360,6 +361,46 @@ class UnifiedHybridSATSolver:
             model[v] = need_true
         return True, model
 
+    def _imbalanced_core(self, F):
+        """Use sign counts only to select a small candidate, never to infer UNSAT."""
+        balance = Counter()
+        for clause in F:
+            self.events += len(clause)
+            for lit in clause:
+                balance[abs(lit)] += 1 if lit > 0 else -1
+        peak = max(map(abs, balance.values()), default=0)
+        chosen = {v for v, score in balance.items() if abs(score) == peak}
+        if not 1 <= len(chosen) <= 12:
+            return False
+
+        # Keep entire clauses only. Projecting out individual literals is unsound.
+        core = []
+        for clause in F:
+            self.events += len(clause)
+            if all(abs(lit) in chosen for lit in clause):
+                core.append(clause)
+        if not core or any(not c for c in core):
+            return False  # empty clause is handled by normal propagation
+        variables = sorted({abs(lit) for c in core for lit in c})
+        # Each bit represents one assignment. Literal masks alternate in runs
+        # of 1, 2, 4, ... bits. At most 4096 bits, independent of input size.
+        full = (1 << (1 << len(variables))) - 1
+        masks = {}
+        for i, v in enumerate(variables):
+            low = full // ((1 << (1 << i)) + 1)
+            masks[-v], masks[v] = low, full ^ low
+        live = full
+        for clause in core:
+            good = 0
+            self.events += len(clause)
+            for lit in clause:
+                good |= masks[lit]
+            live &= good
+            if not live:
+                self.unsat_core = frozenset(core)
+                return True
+        return False
+
     def solve_exact(self, F, depth=0, max_nodes=None):
         self.nodes += 1
         self.depth = max(self.depth, depth)
@@ -369,6 +410,11 @@ class UnifiedHybridSATSolver:
                 self.root_clauses = len(F)
             status, model = self.solve_2sat(F) if all(len(c) <= 2 for c in F) else self.solve_horn(F)
             return status, model, False
+        if (depth == 0 and self.optimized and (max_nodes is None or self.nodes <= max_nodes)
+                and self._imbalanced_core(F)):
+            self.root_variables = len({abs(v) for c in F for v in c})
+            self.root_clauses = len(F)
+            return False, {}, False
         F, fixed = self.reduce(F)
         if depth == 0:
             self.root_variables = len({abs(v) for c in F for v in c}) if F is not None else None
@@ -459,6 +505,8 @@ class UnifiedHybridSATSolver:
         if n < 0 or any(not isinstance(v,int) or not 0 <= v < n or not isinstance(p,bool) for c in cnf for v,p in c):
             raise ValueError("Invalid CNF")
         F = self.normalize(self.to_int_cnf(cnf))
+        if self.optimized and self._imbalanced_core(F):
+            return False, {}
         F, fixed = self.propagate(F)
         if F is None:
             return False, {}

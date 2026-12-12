@@ -1,0 +1,74 @@
+"""Regression checks for the root UNSAT filter."""
+import random
+import unittest
+from itertools import product
+from main import UnifiedHybridSATSolver, verify_cnf
+
+
+def instance(t):
+    """Non-2-colourable Fano plane with connected matching gadgets."""
+    s = t + 10
+    clauses = [tuple(sign * (1 + (i+j) % 7) for j in (0, 1, 3))
+               for i in range(7) for sign in (-1, 1)]
+    for j in range(s):
+        left = t + 8 + j
+        clauses.extend((a, left, left+s) for a in range(1, 8))
+        for i in range(1, t+1):
+            right = t + 8 + s + (j+i) % s
+            clauses.extend([(i+7, left, right), (-i-7, -left, -right)])
+    return t+7+2*s, [tuple((abs(x)-1, x > 0) for x in c) for c in clauses]
+
+
+class TestCore(unittest.TestCase):
+    def test_connected(self):
+        rng = random.Random(57)
+        solver = UnifiedHybridSATSolver()
+        for t in (2, 4, 6, 8, 10, 22, 100):
+            n, F = instance(t)
+            order = list(range(n))
+            rng.shuffle(order)
+            flip = [rng.choice([False, True]) for _ in order]
+            renamed = [tuple((order[v], sign ^ flip[v]) for v,sign in c) for c in F]
+            for cnf in (F, renamed):
+                self.assertIs(solver.solve_polynomial(n,cnf)[0], False)
+                self.assertIs(solver.solve(n,cnf,strict_exact=True)[0], False)
+                self.assertEqual(solver.nodes, 1)
+                core = solver.unsat_core
+                self.assertEqual(len(core), 14)
+                self.assertLessEqual(core, set(map(frozenset,solver.to_int_cnf(cnf))))
+                variables = sorted({abs(lit) for c in core for lit in c})
+                self.assertEqual(len(variables), 7)
+                for bits in product((False,True),repeat=7):
+                    a = dict(zip(variables,bits))
+                    self.assertFalse(all(any(a[abs(l)] == (l>0) for l in c) for c in core))
+
+    def test_keep_whole_clauses(self):
+        # Dropping the unselected second literal would give contradictory units.
+        F = [((0,True),(1,True)), ((0,False),(1,True)),
+             ((0,True),(1,False)), ((0,True),(2,True))]
+        solver = UnifiedHybridSATSolver()
+        solver.solve(*instance(2))
+        self.assertIsNotNone(solver.unsat_core)
+        status, model = solver.solve(3,F)
+        self.assertTrue(status)
+        self.assertTrue(verify_cnf(F, model))
+        self.assertIsNone(solver.unsat_core)
+
+    def test_exhaustive_oracle(self):
+        rng = random.Random(104)
+        solver = UnifiedHybridSATSolver()
+        for n in range(1,9):
+            for _ in range(100):
+                F = [tuple((rng.randrange(n),rng.choice([False,True]))
+                           for _ in range(rng.randint(1,4))) for _ in range(rng.randrange(32))]
+                sat = any(verify_cnf(F,dict(enumerate(bits)))
+                          for bits in product((False,True),repeat=n))
+                status, model = solver.solve(n,F)
+                self.assertIs(status, sat)
+                if sat:
+                    self.assertTrue(verify_cnf(F,model))
+                poly, model = solver.solve_polynomial(n,F)
+                if poly is not None:
+                    self.assertIs(poly, sat)
+                    if poly:
+                        self.assertTrue(verify_cnf(F,model))
