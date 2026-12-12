@@ -8,7 +8,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m unittest -v test_solver test_eth_frontend
+      - run: python -m unittest -v test_solver test_eth_frontend test_algebraic_frontend
       - run: python main.py
       - uses: actions/upload-artifact@v4
         with:
