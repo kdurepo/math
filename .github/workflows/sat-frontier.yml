@@ -1,0 +1,102 @@
+name: SAT frontier and OMA disproof audit
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'research/**'
+      - 'BusyETHCompose.lean'
+      - 'proofs/ComplexityTheory.P_ne_NP.lean'
+      - '.github/workflows/sat-frontier.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      ELAN_HOME: /mnt/oma/elan
+      OMA_FC: /mnt/oma/fc
+      OMA_REPO: /mnt/oma/open-math-agents
+      OMA_COMMIT: e6a9e2034fb40761895a945ad21e916ed827d0fb
+      PROOF_FILE: proofs/ComplexityTheory.P_ne_NP.lean
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Checkout pinned open-math-agents
+        id: oma
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /mnt/oma && sudo chown "$(id -u):$(id -g)" /mnt/oma
+          git init -q "$OMA_REPO" && cd "$OMA_REPO"
+          git remote add origin https://github.com/lefttosolve2/open-math-agents
+          git fetch -q --depth 1 origin "$OMA_COMMIT" && git checkout -q FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$OMA_COMMIT"
+          echo "fc-commit=$(python3 -I -c 'import json;print(json.load(open("data/catalog.json"))["meta"]["upstreamCommit"])')" >> "$GITHUB_OUTPUT"
+      - name: Pinned formal-conjectures
+        id: fc
+        run: |
+          set -euo pipefail
+          C="${{ steps.oma.outputs.fc-commit }}"
+          echo "commit=$C" >> "$GITHUB_OUTPUT"
+          git init -q "$OMA_FC" && cd "$OMA_FC"
+          git remote add origin https://github.com/google-deepmind/formal-conjectures
+          git fetch -q --depth 1 origin "$C" && git checkout -q FETCH_HEAD
+      - uses: actions/cache/restore@v4
+        id: cache
+        with:
+          path: |
+            /mnt/oma/elan
+            /mnt/oma/fc/.lake
+          key: lean-mnt-v1-${{ steps.fc.outputs.commit }}
+      - name: Lean toolchain and Mathlib cache
+        env:
+          HIT: ${{ steps.cache.outputs.cache-hit }}
+        run: |
+          echo "$ELAN_HOME/bin" >> "$GITHUB_PATH"
+          if [ "$HIT" = true ]; then exit 0; fi
+          retry() { for i in 1 2 3 4; do "$@" && return 0; sleep $((i * 20)); done; return 1; }
+          if [ ! -x "$ELAN_HOME/bin/lake" ]; then
+            retry curl -sSfL --retry 3 https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o /tmp/elan-init.sh
+            retry sh /tmp/elan-init.sh -y --default-toolchain none
+          fi
+          cd "$OMA_FC" && retry "$ELAN_HOME/bin/lake" exe cache get
+      - name: Check elimination, merging, key bound and conditional cost
+        run: |
+          set -eo pipefail
+          cd "$OMA_FC"
+          lake env lean "$GITHUB_WORKSPACE/research/SATFrontier.lean" | tee "$GITHUB_WORKSPACE/frontier.log"
+          python3 - <<'PY'
+          import re,os,pathlib
+          log=(pathlib.Path(os.environ['GITHUB_WORKSPACE'])/'frontier.log').read_text()
+          for name in ['merge','distinct','keyBound','polyBudget','eliminateAll']:
+              line=next(x for x in log.splitlines() if "'SATFrontier."+name+"'" in x)
+              if 'does not depend on any axioms' not in line:
+                  deps=re.search(r'depends on axioms: \[([^\]]*)\]',line)
+                  if not deps or set(deps[1].split(', '))-{'propext','Classical.choice','Quot.sound'}: raise SystemExit(line)
+          PY
+          echo 'Five auxiliary claims checked. Polynomial runtime is conditional.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Assemble local candidate
+        run: |
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/AItoBit/p-subset-np/beaeee15c37af6efac518426e117861c00ff3acc/PSubsetNP.lean -o "$RUNNER_TEMP/PSubsetNP.lean"
+          python3 research/bundle.py "$RUNNER_TEMP/PSubsetNP.lean" "$OMA_REPO/$PROOF_FILE"
+      - name: Require accepted OMA.disproof (open machine goals block acceptance)
+        run: |
+          cd "$OMA_REPO"
+          tools/check.sh "$PROOF_FILE" "$GITHUB_WORKSPACE/verdict.json" > "$GITHUB_WORKSPACE/oma.log" 2>&1 || { tail -50 "$GITHUB_WORKSPACE/oma.log"; exit 1; }
+          python3 - <<'PY'
+          import json,os
+          d=json.load(open(os.environ['GITHUB_WORKSPACE']+'/verdict.json'))
+          print(d.get('reason'),str(d.get('log',''))[-2000:])
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
+              print('Local OMA verdict:',d.get('verdict'),file=f)
+          if d.get('verdict')!='accepted' or 'sorryAx' in str(d): raise SystemExit(1)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sat-audit
+          path: |
+            frontier.log
+            verdict.json
+            oma.log
