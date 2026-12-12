@@ -297,7 +297,74 @@ theorem prefixBudget (p : Polynomial ℕ) (R : Word × Word → Bool)
   have hs := enumeration_size (min n k)
   omega
 
+-- A short universal cover exists extensionally. Building it is the issue.
+def pick (f : Word → Bool) : List Word → Option Word
+  | [] => none
+  | w :: ws => if f w then some w else pick f ws
+
+theorem pickSpec (f : Word → Bool) (ws : List Word) :
+    (∀ w ∈ (pick f ws).toList, w ∈ ws ∧ f w = true) ∧
+    ((∃ w ∈ ws, f w = true) → ∃ r ∈ (pick f ws).toList, f r = true) := by
+  induction ws with
+  | nil => simp [pick]
+  | cons w ws ih =>
+    cases e : f w
+    · simp only [pick,e, Bool.false_eq_true, if_false]
+      constructor
+      · intro r hr
+        exact ⟨List.mem_cons_of_mem _ (ih.1 r hr).1, (ih.1 r hr).2⟩
+      · rintro ⟨r,hr,yes⟩
+        rcases List.mem_cons.mp hr with rfl | mem
+        · simp [e] at yes
+        · exact ih.2 ⟨r,mem,yes⟩
+    · simp [pick,e]
+
+theorem compress (n : ℕ) (f : Word → Bool) (ws : List Word)
+    (h : Covers n f ws) :
+    Covers n f (pick f ws).toList ∧ (pick f ws).toList.length ≤ 1 := by
+  have s := pickSpec f ws
+  refine ⟨⟨fun r hr => h.1 r (s.1 r hr).1,
+    fun w hw yes => s.2 (h.2 w hw yes)⟩, ?_⟩
+  cases pick f ws <;> simp
+
+theorem oneRepresentative (n : ℕ) (f : Word → Bool) :
+    Covers n f (pick f (busyWitnessWords n)).toList ∧
+    (pick f (busyWitnessWords n)).toList.length ≤ 1 := by
+  apply compress
+  exact ⟨fun r hr => (busy_mem_witness_words n r).mp hr,
+    fun w hw yes => ⟨w,(busy_mem_witness_words n w).mpr hw,yes⟩⟩
+
+theorem copyBarrier (x : Word) (k : ℕ) (hk : k < x.length) :
+    Covers x.length (fun w => decide (w = x)) [x] ∧
+    ¬ Covers x.length (fun w => decide (w = x)) (busyWitnessWords k) := by
+  constructor
+  · exact ⟨by simp, fun _ _ _ => ⟨x,by simp,by simp⟩⟩
+  · intro h
+    obtain ⟨r,mem,eq⟩ := h.2 x le_rfl (by simp)
+    have e : r = x := of_decide_eq_true eq
+    subst r
+    exact (Nat.not_le.mpr hk) ((busy_mem_witness_words k x).mp mem)
+
+-- Number of verifier calls during the search, excluding list construction.
+def calls (f : Word → Bool) : List Word → ℕ
+  | [] => 0
+  | w :: ws => if f w then 1 else calls f ws + 1
+
+theorem buildCost (n : ℕ) :
+    calls (fun _ => false) (busyWitnessWords n) + 1 = 2^(n+1) := by
+  have all : ∀ ws, calls (fun _ => false) ws = ws.length := by
+    intro ws
+    induction ws with
+    | nil => rfl
+    | cons w ws ih => simp [calls,ih]
+  rw [all, enumeration_size]
+
 end Query
+#print axioms OMA.Query.pickSpec
+#print axioms OMA.Query.compress
+#print axioms OMA.Query.oneRepresentative
+#print axioms OMA.Query.copyBarrier
+#print axioms OMA.Query.buildCost
 #print axioms OMA.Query.scanSpec
 #print axioms OMA.Query.scanDecides
 #print axioms OMA.Query.scanUpper

@@ -62,8 +62,8 @@ jobs:
           python3 - <<'PY'
           import os,re,pathlib
           log=(pathlib.Path(os.environ['GITHUB_WORKSPACE'])/'proof.log').read_text()
-          names=["OMA.Query.scanSpec","OMA.Query.scanDecides","OMA.Query.scanUpper","OMA.Query.agree","OMA.Query.uniqueWords","OMA.Query.lower","OMA.Query.tight","OMA.Query.coverDecides","OMA.Query.prefixCover","OMA.Query.prefixBudget","SATFrontier.eliminateAll","SATFrontier.merge","SATFrontier.distinct","SATFrontier.keyBound","SATFrontier.polyBudget","SATFrontier.pairMerge","SATFrontier.pairCard","SATFrontier.pairCorrect","Cut.recover","Cut.allOrders","Cut.dominates","Cut.noPolyKeys","Cut.easyDecision","Projection.split","Projection.glue","Projection.checks","Projection.logBudget","SATResearch.separation","OMA.explicitEnumerationBarrier","OMA.gatedMachine","OMA.copyWitness","OMA.projectedMachine","OMA.enumeration_size","OMA.accepts_spec","OMA.proof"]
-          assert len(set(names)) == 35
+          names=["OMA.Query.pickSpec","OMA.Query.compress","OMA.Query.oneRepresentative","OMA.Query.copyBarrier","OMA.Query.buildCost","OMA.Query.scanSpec","OMA.Query.scanDecides","OMA.Query.scanUpper","OMA.Query.agree","OMA.Query.uniqueWords","OMA.Query.lower","OMA.Query.tight","OMA.Query.coverDecides","OMA.Query.prefixCover","OMA.Query.prefixBudget","SATFrontier.eliminateAll","SATFrontier.merge","SATFrontier.distinct","SATFrontier.keyBound","SATFrontier.polyBudget","SATFrontier.pairMerge","SATFrontier.pairCard","SATFrontier.pairCorrect","Cut.recover","Cut.allOrders","Cut.dominates","Cut.noPolyKeys","Cut.easyDecision","Projection.split","Projection.glue","Projection.checks","Projection.logBudget","SATResearch.separation","OMA.explicitEnumerationBarrier","OMA.gatedMachine","OMA.copyWitness","OMA.projectedMachine","OMA.enumeration_size","OMA.accepts_spec","OMA.proof"]
+          assert len(set(names)) == 40
           for name in names:
               line=next(l for l in log.splitlines() if f"'{name}'" in l)
               if 'does not depend on any axioms' in line: continue
