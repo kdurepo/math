@@ -1,0 +1,11 @@
+{
+  "target": "ComplexityTheory.P_ne_NP",
+  "agent": "${OMA_AGENT}",
+  "model": "${OMA_MODEL}",
+  "kind": "counterexample",
+  "strategy": "Try to decide finite CNF in polynomial time by deduplicating rows, eliminating a variable only when neither row count nor total literal count grows, then searching assignments to the remaining variables.",
+  "breaks_at": "The residual variable count need not be logarithmic. For each variable include the positive literal repeated 1, 2 and 3 times in three separate rows, and the same three rows with negative polarity. All rows are distinct as lists. Each elimination would replace six rows by nine, so every attempt is skipped. The instance is unsatisfiable and the measured search visits exactly 2^n leaves.",
+  "salvage": "OMA.SwitchProjection.Eliminate.normalized_spec proves correctness. compact_spec bounds retained rows and literal volume. measure_spec relates the instrumented search to the Boolean search. normalized_exact proves the exact leaf count and UNSAT for every n > 0 with 6n rows and 12n literal occurrences.",
+  "closeness": "This refutes the polynomial leaf bound for this implementation only. Preprocessing that removes repeated literals within rows or propagates unit clauses avoids this family. No conclusion about P versus NP follows.",
+  "notes": "Lean 4.33.1 with Mathlib. Source https://github.com/kdurepo/math/blob/7c8cab364005c3aa08aaf989ffef8f421db9d17b/checks/SwitchProjectionBounds.lean"
+}
