@@ -463,3 +463,39 @@ theorem local_copy (gate : DecisionProblem) (fast : IsPolyTime gate) :
 #print axioms OMA.local_target
 #print axioms OMA.local_copy
 end OMA
+
+namespace OMA
+open ComplexityTheory Turing
+
+-- The reference scan specifies only the required bit. M may use any algorithm.
+-- A single verifier must defeat every machine and every polynomial clock.
+theorem separation_iff :
+    (ComplexityTheory.P ≠ ComplexityTheory.NP) ↔
+    ∃ (p : Polynomial ℕ) (R : List Bool × List Bool → Bool), IsPolyTime R ∧
+      ∀ (M : TM2ComputableAux Bool Bool) (q : Polynomial ℕ), ∃ x : List Bool,
+        ¬ Local.Budget M.tm.step
+          (initList M.tm ((BitstringEncoding.bitEncode x).map M.inputAlphabet.invFun))
+          (haltList M.tm ((BitstringEncoding.bitEncode
+            (Query.run (fun w => R (x,w)) (Query.scan (busyWitnessWords (p.eval x.length))))).map
+              M.outputAlphabet.invFun))
+          (q.eval (BitstringEncoding.bitEncode x).length) := by
+  simp only [Query.scanDecides]
+  constructor
+  · intro sep
+    by_contra missing
+    apply (local_target.mpr ?_) sep
+    intro p R hr
+    by_contra absent
+    apply missing
+    refine ⟨p,R,hr,?_⟩
+    intro M q
+    by_contra allGood
+    apply absent
+    exact ⟨M,q,fun x => Classical.byContradiction (fun h => allGood ⟨x,h⟩)⟩
+  · rintro ⟨p,R,hr,fail⟩ eq
+    obtain ⟨M,q,ok⟩ := local_target.mp (fun sep => sep eq) p R hr
+    obtain ⟨x,bad⟩ := fail M q
+    exact bad (ok x)
+
+#print axioms OMA.separation_iff
+end OMA
