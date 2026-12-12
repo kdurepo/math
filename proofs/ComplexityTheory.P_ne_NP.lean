@@ -570,14 +570,70 @@ end OMA.SwitchProjection
 
 #print axioms OMA.SwitchProjection.transfer
 
--- Official target. Draft only. The final goal requires a uniform construction
--- for arbitrary polynomial-time verifiers. Do not submit before acceptance.
+-- Same declarations as submission/OMA.proof.lean, using the existing
+-- ComplexityTheory.busyWitnessCount and busy_witness_count_pos here.
+namespace OMA
+open ComplexityTheory
+
+def accepts (p : Polynomial ℕ) (R : List Bool × List Bool → Bool) : DecisionProblem :=
+  fun x => decide (0 < busyWitnessCount p R x)
+
+theorem accepts_spec (p : Polynomial ℕ) (R : List Bool × List Bool → Bool)
+    (x : List Bool) :
+    accepts p R x = true ↔ ∃ w : List Bool, w.length ≤ p.eval x.length ∧ R (x,w) = true := by
+  simp only [accepts, decide_eq_true_eq, busy_witness_count_pos]
+
+-- The machine may implement any extensionally correct decision algorithm.
+def WitnessMachines : Prop :=
+  ∀ (p : Polynomial ℕ) (R : List Bool × List Bool → Bool), IsPolyTime R →
+    Nonempty (Turing.TM2ComputableInPolyTime
+      (BitstringEncoding.bitEncode (α := List Bool))
+      (BitstringEncoding.bitEncode (α := Bool)) (accepts p R))
+
+theorem proof : (¬ (ComplexityTheory.P ≠ ComplexityTheory.NP)) ↔ WitnessMachines := by
+  constructor
+  · intro h p R hR
+    have eq : ComplexityTheory.P = ComplexityTheory.NP := Classical.byContradiction h
+    have mem : accepts p R ∈ ComplexityTheory.NP := ⟨p, R, hR, accepts_spec p R⟩
+    have poly : accepts p R ∈ ComplexityTheory.P := eq.symm ▸ mem
+    exact poly
+  · intro machines neq
+    apply neq
+    refine Set.Subset.antisymm ComplexityTheory.P_subset_NP' ?_
+    intro L hL
+    obtain ⟨p, R, hR, spec⟩ := hL
+    have eq : L = accepts p R := by
+      funext x
+      apply Bool.eq_iff_iff.mpr
+      exact (spec x).trans (accepts_spec p R x).symm
+    rw [eq]
+    exact machines p R hR
+
+
+-- Connect the projection transfer to the precise machine type used by proof.
+theorem machines_of_projections
+    (project : ∀ (p : Polynomial ℕ) (R : List Bool × List Bool → Bool),
+      IsPolyTime R → SwitchProjection.UniformProjection p R) :
+    WitnessMachines := by
+  intro p R hr
+  exact SwitchProjection.transfer p R (project p R hr) (accepts p R) (accepts_spec p R)
+
+theorem disproof_of_projections
+    (project : ∀ (p : Polynomial ℕ) (R : List Bool × List Bool → Bool),
+      IsPolyTime R → SwitchProjection.UniformProjection p R) :
+    ¬ (ComplexityTheory.P ≠ ComplexityTheory.NP) :=
+  proof.mpr (machines_of_projections project)
+
+end OMA
+
+#print axioms OMA.disproof_of_projections
+
+-- Official target. No extra hypotheses on OMA.disproof.
+-- The final goal is the uniform certificate itself. Do not submit until closed.
 theorem OMA.disproof : ¬ (type_of% @ComplexityTheory.P_ne_NP) := by
   change ¬ (ComplexityTheory.P ≠ ComplexityTheory.NP)
-  apply ComplexityTheory.disproof_from_verifier_deciders ComplexityTheory.P_subset_NP'
-  intro p R hR L spec
-  refine OMA.SwitchProjection.transfer p R ?_ L spec
-  unfold OMA.SwitchProjection.UniformProjection
+  apply OMA.disproof_of_projections
+  intro p R hR
   trace_state
 
 #print axioms OMA.disproof
