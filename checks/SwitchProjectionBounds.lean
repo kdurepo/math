@@ -178,4 +178,201 @@ end SignedFold
 #print axioms SignedFold.exact_fold
 #print axioms SignedFold.row_sizes
 #print axioms SignedFold.equality_cut
+
+namespace Eliminate
+open SignedFold
+variable [DecidableEq V]
+
+def block (v : V) (b : Bool) (f : Rows V) : Rows V :=
+  (f.filter fun c => decide ((v,b) ∉ c ∧ (v,!b) ∈ c)).map
+    (fun c => c.filter fun l => decide (l.1 ≠ v))
+
+def freeRows (v : V) (f : Rows V) : Rows V :=
+  f.filter fun c => decide ((v,true) ∉ c ∧ (v,false) ∉ c)
+
+def cross (p q : Rows V) : Rows V :=
+  p.flatMap fun c => q.map fun d => c ++ d
+
+def step (v : V) (f : Rows V) : Rows V :=
+  freeRows v f ++ cross (block v true f) (block v false f)
+
+theorem split_at (v : V) (b : Bool) (f : Rows V) (a : V → Bool) :
+    holds f (Function.update a v b) ↔ holds (freeRows v f) a ∧ holds (block v b f) a := by
+  have away (l : V × Bool) (h : l.1 ≠ v) :
+      Function.update a v b l.1 = a l.1 := Function.update_of_ne h _ _
+  constructor
+  · intro h
+    constructor
+    · intro c hc
+      simp [freeRows] at hc
+      obtain ⟨⟨i,t⟩,hi,e⟩ := h c hc.1
+      have ne : i ≠ v := by
+        rintro rfl
+        cases t
+        · exact hc.2.2 hi
+        · exact hc.2.1 hi
+      exact ⟨(i,t),hi,(away (i,t) ne).symm.trans e⟩
+    · intro d hd
+      obtain ⟨c,hc,rfl⟩ := List.mem_map.mp hd
+      simp only [List.mem_filter, decide_eq_true_eq] at hc
+      obtain ⟨⟨i,t⟩,hi,e⟩ := h c hc.1
+      have ne : i ≠ v := by
+        intro eq
+        subst i
+        simp at e
+        subst t
+        exact hc.2.1 hi
+      exact ⟨(i,t),List.mem_filter.mpr ⟨hi,decide_eq_true ne⟩,(away (i,t) ne).symm.trans e⟩
+  · rintro ⟨hf,hb⟩ c hc
+    by_cases hit : (v,b) ∈ c
+    · exact ⟨(v,b),hit,by simp⟩
+    by_cases miss : (v,!b) ∈ c
+    · have mem : c ∈ f.filter (fun d => decide ((v,b) ∉ d ∧ (v,!b) ∈ d)) :=
+        List.mem_filter.mpr ⟨hc,decide_eq_true ⟨hit,miss⟩⟩
+      obtain ⟨l,hl,e⟩ := hb _ (List.mem_map_of_mem (f := fun d => d.filter fun l => decide (l.1 ≠ v)) mem)
+      simp only [List.mem_filter, decide_eq_true_eq] at hl
+      exact ⟨l,hl.1,(away l hl.2).trans e⟩
+    · have none (t : Bool) : (v,t) ∉ c := by cases b <;> cases t <;> simp_all
+      obtain ⟨⟨i,t⟩,hi,e⟩ := hf c (List.mem_filter.mpr ⟨hc,decide_eq_true ⟨none true,none false⟩⟩)
+      exact ⟨(i,t),hi,(away (i,t) (by intro eq; change i = v at eq; subst i; exact none t hi)).trans e⟩
+
+omit [DecidableEq V] in
+theorem cross_spec (p q : Rows V) (a : V → Bool) :
+    holds (cross p q) a ↔ holds p a ∨ holds q a := by
+  classical
+  constructor
+  · intro h
+    by_cases hp : holds p a
+    · exact Or.inl hp
+    right
+    unfold holds at hp
+    push Not at hp
+    obtain ⟨c,hc,bad⟩ := hp
+    intro d hd
+    obtain ⟨l,hl,e⟩ := h (c ++ d) (List.mem_flatMap.mpr ⟨c,hc,List.mem_map.mpr ⟨d,hd,rfl⟩⟩)
+    exact ⟨l,(List.mem_append.mp hl).resolve_left (fun h => bad l h e),e⟩
+  · intro h r hr
+    obtain ⟨c,hc,hm⟩ := List.mem_flatMap.mp hr
+    obtain ⟨d,hd,rfl⟩ := List.mem_map.mp hm
+    rcases h with h|h
+    · obtain ⟨l,hl,e⟩ := h c hc
+      exact ⟨l,List.mem_append.mpr (.inl hl),e⟩
+    · obtain ⟨l,hl,e⟩ := h d hd
+      exact ⟨l,List.mem_append.mpr (.inr hl),e⟩
+
+theorem step_spec (v : V) (f : Rows V) (a : V → Bool) :
+    holds (step v f) a ↔ ∃ b, holds f (Function.update a v b) := by
+  have app (p q : Rows V) : holds (p ++ q) a ↔ holds p a ∧ holds q a := by
+    simp [holds, or_imp, forall_and]
+  rw [step, app, cross_spec, Bool.exists_bool]
+  simp only [split_at]
+  tauto
+
+theorem chain_sat (vs : List V) (f : Rows V) :
+    Sat (asFormula (vs.foldl (fun g v => step v g) f)) ↔ Sat (asFormula f) := by
+  induction vs generalizing f with
+  | nil => rfl
+  | cons v vs ih =>
+    rw [List.foldl_cons, ih, sat_rows, sat_rows]
+    constructor
+    · rintro ⟨a,h⟩
+      obtain ⟨b,hb⟩ := (step_spec v f a).mp h
+      exact ⟨_,hb⟩
+    · rintro ⟨a,h⟩
+      exact ⟨a,(step_spec v f a).mpr ⟨a v,by simpa using h⟩⟩
+
+theorem size_step (v : V) (f : Rows V) :
+    (step v f).length = (freeRows v f).length +
+      (block v true f).length * (block v false f).length := by
+  have aux (p q : Rows V) : (cross p q).length = p.length * q.length := by
+    induction p with
+    | nil => simp [cross]
+    | cons c p ih =>
+      unfold cross at *
+      simp [ih,Nat.add_mul,Nat.add_comm]
+  simp [step,aux]
+
+def bounded (f : Rows V) : List V → Rows V
+  | [] => f
+  | v :: vs =>
+    if (freeRows v f).length + (block v true f).length * (block v false f).length ≤ f.length
+    then bounded (step v f) vs else bounded f vs
+
+theorem bounded_spec (vs : List V) (f : Rows V) :
+    (Sat (asFormula (bounded f vs)) ↔ Sat (asFormula f)) ∧
+    (bounded f vs).length ≤ f.length := by
+  induction vs generalizing f with
+  | nil => simp [bounded]
+  | cons v vs ih =>
+    rw [bounded]
+    split
+    · rename_i h
+      have s : Sat (asFormula (step v f)) ↔ Sat (asFormula f) := chain_sat [v] f
+      exact ⟨(ih _).1.trans s,(ih _).2.trans (by rw [size_step]; exact h)⟩
+    · exact ih f
+#print axioms chain_sat
+#print axioms size_step
+#print axioms bounded_spec
+
+theorem fold_spec (vs : List V) (f : Rows V) (a : V → Bool) :
+    holds (vs.foldl (fun g v => step v g) f) a ↔
+      ∃ z, (∀ i, i ∉ vs → z i = a i) ∧ holds f z := by
+  induction vs generalizing f with
+  | nil =>
+    constructor
+    · exact fun h => ⟨a,fun _ _ => rfl,h⟩
+    · rintro ⟨z,hz,h⟩
+      rwa [← show z = a from funext fun i => hz i (by simp)]
+  | cons v vs ih =>
+    rw [List.foldl_cons, ih]
+    constructor
+    · rintro ⟨z,hz,h⟩
+      obtain ⟨b,hb⟩ := (step_spec v f z).mp h
+      refine ⟨_,?_,hb⟩
+      intro i hi
+      simp at hi
+      rw [Function.update_of_ne hi.1, hz i hi.2]
+    · rintro ⟨z,hz,h⟩
+      refine ⟨Function.update z v (a v),?_,(step_spec v f _).mpr ⟨z v,by simpa using h⟩⟩
+      intro i hi
+      by_cases e : i = v
+      · subst i; simp
+      rw [Function.update_of_ne e, hz i (by simp [e,hi])]
+
+def varList (f : Rows V) := f.flatMap fun c => c.map Prod.fst
+
+def solve (f : Rows V) : Bool :=
+  ((varList f).eraseDups.foldl (fun g v => step v g) f).all
+    (fun c => c.any fun l => decide (false = l.2))
+
+theorem solve_spec (f : Rows V) : solve f = true ↔ Sat (asFormula f) := by
+  have test (g : Rows V) :
+      (g.all fun c => c.any fun l => decide (false = l.2)) = true ↔
+        holds g (fun _ => false) := by simp [holds]
+  rw [solve,test,fold_spec,sat_rows]
+  constructor
+  · exact fun ⟨z,_,h⟩ => ⟨z,h⟩
+  · rintro ⟨z,h⟩
+    refine ⟨fun i => if i ∈ varList f then z i else false,?_,?_⟩
+    · intro i hi
+      simp at hi
+      simp [hi]
+    · intro c hc
+      obtain ⟨l,hl,e⟩ := h c hc
+      have mem : l.1 ∈ varList f :=
+        List.mem_flatMap.mpr ⟨c,hc,List.mem_map.mpr ⟨l,hl,rfl⟩⟩
+      exact ⟨l,hl,by simp [mem,e]⟩
+
+def decideSat (f : Rows V) := solve (bounded f (varList f).eraseDups)
+theorem decideSat_spec (f : Rows V) : decideSat f = true ↔ Sat (asFormula f) :=
+  (solve_spec _).trans (bounded_spec _ f).1
+#print axioms decideSat_spec
+
+example : decideSat ([] : Rows Nat) = true := by decide
+example : decideSat ([[]] : Rows Nat) = false := by decide
+example : decideSat ([[(0,true)],[(0,false)]] : Rows Nat) = false := by decide
+example : decideSat ([[(0,true),(0,false)]] : Rows Nat) = true := by decide
+example : decideSat ([[(0,true),(1,true)],[(0,false),(1,true)],
+    [(0,true),(1,false)],[(0,false),(1,false)]] : Rows Nat) = false := by decide
+end Eliminate
 end OMA.SwitchProjection
