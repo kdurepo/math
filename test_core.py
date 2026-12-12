@@ -29,7 +29,9 @@ class TestCore(unittest.TestCase):
             rng.shuffle(order)
             flip = [rng.choice([False, True]) for _ in order]
             renamed = [tuple((order[v], sign ^ flip[v]) for v,sign in c) for c in F]
-            for cnf in (F, renamed):
+            balanced = F + [tuple((i, not p) for i,p in c)
+                            for c in F if sum(i < 7 for i,p in c) == 1]
+            for cnf in (F, renamed, balanced):
                 self.assertIs(solver.solve_polynomial(n,cnf)[0], False)
                 self.assertIs(solver.solve(n,cnf,strict_exact=True)[0], False)
                 self.assertEqual(solver.nodes, 1)

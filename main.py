@@ -364,12 +364,17 @@ class UnifiedHybridSATSolver:
     def _imbalanced_core(self, F):
         """Use sign counts only to select a small candidate, never to infer UNSAT."""
         balance = Counter()
+        occurrences = Counter()
         for clause in F:
             self.events += len(clause)
             for lit in clause:
+                occurrences[abs(lit)] += 1
                 balance[abs(lit)] += 1 if lit > 0 else -1
         peak = max(map(abs, balance.values()), default=0)
         chosen = {v for v, score in balance.items() if abs(score) == peak}
+        if not peak or len(chosen) > 12:
+            highest = max(occurrences.values(), default=0)
+            chosen = {v for v, count in occurrences.items() if count == highest}
         if not 1 <= len(chosen) <= 12:
             return False
 
