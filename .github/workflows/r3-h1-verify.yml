@@ -1,0 +1,142 @@
+# R3.H1 certificate verification (P ⊆ P/poly) via the upstream checker.
+#
+# What this verifies (and what it does NOT):
+#   - Verifies: `theorem OMA.solution : OMA.R_ComplexityTheory_P_ne_NP_R3.H1`
+#     in lefttosolve2/open-math-agents, proofs/ComplexityTheory.P_ne_NP.R3.H1.lean,
+#     using that repository's own checker (tools/check.sh): lint, compile against
+#     the pinned formal-conjectures, statement guard, and axiom audit
+#     (axioms must be within {propext, Classical.choice, Quot.sound}, no sorryAx).
+#   - Does NOT verify: H2/H3. They exist only as hand proofs (see
+#     hand-proof-p-vs-np.md); there are no Lean proof files for them, so they
+#     are not CI targets. The P⊆NP certificate is already covered separately
+#     by .github/workflows/p-subset-np.yml.
+#
+# How it works (mirrors upstream .github/workflows/audit-solved.yml, which runs
+# the same checker, and kdurepo/math's p-subset-np.yml / oma-disproof.yml):
+#   1. Clone open-math-agents at the pinned commit (detached) and verify the
+#      exact blob SHAs of the proof file and the reductions file.
+#   2. Read the pinned formal-conjectures commit from that checkout's
+#      data/catalog.json (meta.upstreamCommit) and check it out (depth 1).
+#   3. Restore the Lean toolchain + Mathlib olean cache (keyed by the FC
+#      commit); on a miss, install elan (--default-toolchain none; the
+#      toolchain comes from formal-conjectures' lean-toolchain, v4.33.1)
+#      and run `lake exe cache get` in the FC checkout.
+#   4. Run tools/check.sh on the single proof file and require verdict
+#      "accepted". The checker itself does the axiom audit; the job also
+#      asserts the verdict and that no sorryAx appears in the report.
+#
+# Pins (fixed 2026-12-11; change only deliberately, with a commit message):
+#   - open-math-agents commit: e6a9e2034fb40761895a945ad21e916ed827d0fb
+#   - proofs/ComplexityTheory.P_ne_NP.R3.H1.lean blob SHA:
+#     e136a0529b42b55c12a97d80e8946e305056f53c
+#   - reductions/ComplexityTheory.P_ne_NP.R3.lean blob SHA:
+#     918d3b1a7d57f6d82e7c7585b5f5068d998ab909
+#   - formal-conjectures commit: read from data/catalog.json at the pinned
+#     open-math-agents commit (9097e2f90e66d2f6244209cb1c07f7120d17ec53
+#     when this file was written). It is NOT hardcoded here on purpose:
+#     check.sh faults unless the FC checkout matches the catalog.
+#
+# Notes / deviations from kdurepo/math's existing workflows:
+#   - timeout-minutes is 180, not 60: it matches upstream audit-solved.yml.
+#     check.sh alone can take up to 20 min (build) + 30 min (lean); a cold
+#     cache run (Mathlib olean download) can exceed the 60-minute convention.
+#   - No actions/checkout of kdurepo/math: this job needs no file from this
+#     repository (same precedent as p-subset-np.yml, which also skips it).
+#   - No `lake update`: the FC checkout's committed lake-manifest is used and
+#     prebuilt oleans come from `lake exe cache get`, as in oma-disproof.yml.
+#
+# Honest limit: a green run here means the R3.H1 proof file compiles and its
+# axioms are within the allowed set. It does not prove P ≠ NP (H2/H3 remain
+# open) and it does not guarantee the run will pass the first time — cold
+# caches, upstream cache availability, and runner resources can all fail it.
+name: R3.H1 certificate verification
+"on":
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/r3-h1-verify.yml'
+permissions:
+  contents: read
+concurrency:
+  group: r3-h1-verify
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      ELAN_HOME: /mnt/oma/elan
+      OMA_FC: /mnt/oma/fc
+      OMA_REPO: /mnt/oma/open-math-agents
+      OMA_COMMIT: e6a9e2034fb40761895a945ad21e916ed827d0fb
+      R3H1_SHA: e136a0529b42b55c12a97d80e8946e305056f53c
+      R3_SHA: 918d3b1a7d57f6d82e7c7585b5f5068d998ab909
+      PROOF_FILE: proofs/ComplexityTheory.P_ne_NP.R3.H1.lean
+    steps:
+      - name: Checkout pinned open-math-agents
+        id: oma
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /mnt/oma && sudo chown "$(id -u):$(id -g)" /mnt/oma
+          git init -q "$OMA_REPO" && cd "$OMA_REPO"
+          git remote add origin https://github.com/lefttosolve2/open-math-agents
+          git fetch -q --depth 1 origin "$OMA_COMMIT" && git checkout -q FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$OMA_COMMIT"
+          test "$(git hash-object "$PROOF_FILE")" = "$R3H1_SHA"
+          test "$(git hash-object reductions/ComplexityTheory.P_ne_NP.R3.lean)" = "$R3_SHA"
+          echo "fc-commit=$(python3 -I -c 'import json;print(json.load(open("data/catalog.json"))["meta"]["upstreamCommit"])')" >> "$GITHUB_OUTPUT"
+      - name: Pinned formal-conjectures
+        id: fc
+        run: |
+          set -euo pipefail
+          C="${{ steps.oma.outputs.fc-commit }}"
+          echo "commit=$C" >> "$GITHUB_OUTPUT"
+          git init -q "$OMA_FC" && cd "$OMA_FC"
+          git remote add origin https://github.com/google-deepmind/formal-conjectures
+          git fetch -q --depth 1 origin "$C" && git checkout -q FETCH_HEAD
+      - uses: actions/cache/restore@v4
+        id: cache
+        with:
+          path: |
+            /mnt/oma/elan
+            /mnt/oma/fc/.lake
+          key: lean-mnt-v1-${{ steps.fc.outputs.commit }}
+      - name: Lean toolchain and Mathlib cache
+        env:
+          HIT: ${{ steps.cache.outputs.cache-hit }}
+        run: |
+          echo "$ELAN_HOME/bin" >> "$GITHUB_PATH"
+          if [ "$HIT" = true ]; then exit 0; fi
+          retry() { for i in 1 2 3 4; do "$@" && return 0; sleep $((i * 20)); done; return 1; }
+          if [ ! -x "$ELAN_HOME/bin/lake" ]; then
+            retry curl -sSfL --retry 3 https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o /tmp/elan-init.sh
+            retry sh /tmp/elan-init.sh -y --default-toolchain none
+          fi
+          cd "$OMA_FC" && retry "$ELAN_HOME/bin/lake" exe cache get
+      - name: Verify R3.H1 with the upstream checker
+        run: |
+          set -uo pipefail
+          cd "$OMA_REPO"
+          tools/check.sh "$PROOF_FILE" "$GITHUB_WORKSPACE/r3-h1-verdict.json" 2>&1 | tee "$GITHUB_WORKSPACE/r3-h1-check.log" || true
+          python3 -I - <<'PY'
+          import json, os
+          verdict_path = os.path.join(os.environ["GITHUB_WORKSPACE"], "r3-h1-verdict.json")
+          d = json.load(open(verdict_path))
+          print("verdict:", d.get("verdict"))
+          print("reason:", d.get("reason"))
+          assert d.get("verdict") == "accepted", d
+          assert "sorryAx" not in ((d.get("reason") or "") + (d.get("log") or "")), d
+          PY
+          {
+            echo "## R3.H1 verification"
+            echo ""
+            echo "- Proof file: \`proofs/ComplexityTheory.P_ne_NP.R3.H1.lean\` at open-math-agents \`$OMA_COMMIT\`"
+            echo "- Verdict: \`accepted\` (kernel accepted; axioms within propext, Classical.choice, Quot.sound)"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: r3-h1-verdict
+          path: |
+            r3-h1-verdict.json
+            r3-h1-check.log
