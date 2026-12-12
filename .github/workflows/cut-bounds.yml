@@ -1,0 +1,75 @@
+name: Exact residual bounds (not P vs NP)
+on:
+  push:
+    paths:
+      - 'bounds/**'
+      - '.github/workflows/cut-bounds.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ELAN_HOME: /mnt/oma/elan
+      OMA_FC: /mnt/oma/fc
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Formal Conjectures environment pinned to OMA catalog
+        id: fc
+        run: |
+          sudo mkdir -p /mnt/oma && sudo chown "$(id -u):$(id -g)" /mnt/oma
+          C=9097e2f90e66d2f6244209cb1c07f7120d17ec53
+          echo "commit=$C" >> "$GITHUB_OUTPUT"
+          git init -q "$OMA_FC" && cd "$OMA_FC"
+          git remote add origin https://github.com/google-deepmind/formal-conjectures
+          git fetch -q --depth 1 origin "$C" && git checkout -q FETCH_HEAD
+      - uses: actions/cache/restore@v4
+        id: cache
+        with:
+          path: |
+            /mnt/oma/elan
+            /mnt/oma/fc/.lake
+          key: lean-mnt-v1-${{ steps.fc.outputs.commit }}
+      - name: Lean toolchain and Mathlib cache
+        env:
+          HIT: ${{ steps.cache.outputs.cache-hit }}
+        run: |
+          echo "$ELAN_HOME/bin" >> "$GITHUB_PATH"
+          if [ "$HIT" = true ]; then exit 0; fi
+          retry() { for i in 1 2 3 4; do "$@" && return 0; sleep $((i * 20)); done; return 1; }
+          if [ ! -x "$ELAN_HOME/bin/lake" ]; then
+            retry curl -sSfL --retry 3 https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o /tmp/elan-init.sh
+            retry sh /tmp/elan-init.sh -y --default-toolchain none
+          fi
+          cd "$OMA_FC" && retry "$ELAN_HOME/bin/lake" exe cache get
+      - name: Check both modules and all 13 axiom reports
+        run: |
+          set -eo pipefail
+          cd "$OMA_FC"
+          for src in research/SATFrontier.lean bounds/AllOrders.lean; do
+            lake env lean "$GITHUB_WORKSPACE/$src" | tee -a "$GITHUB_WORKSPACE/bounds.log"
+          done
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, re
+          log=(Path(os.environ['GITHUB_WORKSPACE'])/'bounds.log').read_text()
+          groups={'SATFrontier':'eliminateAll merge distinct keyBound polyBudget pairMerge pairCard pairCorrect',
+                  'Cut':'recover allOrders dominates noPolyKeys easyDecision'}
+          for ns,names in groups.items():
+              for name in names.split():
+                  expected=f"'{ns}.{name}'"
+                  line=next(x for x in log.splitlines() if expected in x)
+                  if 'does not depend on any axioms' in line: continue
+                  deps=re.search(r'depends on axioms: \[([^\]]*)\]',line)
+                  if not deps or set(deps[1].split(', '))-{'propext','Classical.choice','Quot.sound'}: raise SystemExit(line)
+          PY
+          echo "13 Lean results checked. Fixed-order residual keys only. OMA.disproof is a separate open target." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: residual-bounds
+          path: bounds.log
