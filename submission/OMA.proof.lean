@@ -375,4 +375,91 @@ end Query
 #print axioms OMA.Query.coverDecides
 #print axioms OMA.Query.prefixCover
 #print axioms OMA.Query.prefixBudget
+namespace Local
+open Turing
+
+-- A local obligation for every configuration covered by the invariant.
+def Budget {σ : Type} (step : σ → Option σ) (start goal : σ) (m : ℕ) : Prop :=
+  ∃ inv : σ → ℕ → Prop, inv start m ∧
+    ∀ s k, inv s k → s = goal ∨
+      ∃ t j, step s = some t ∧ j < k ∧ inv t j
+
+theorem budget_iff {σ : Type} (step : σ → Option σ) (start goal : σ) (m : ℕ) :
+    Budget step start goal m ↔
+    Nonempty (StateTransition.EvalsToInTime step start (some goal) m) := by
+  let f : Option σ → Option σ := flip bind step
+  constructor
+  · rintro ⟨inv,h0,h⟩
+    have reach : ∀ k s, inv s k → ∃ i ≤ k, f^[i] (some s) = some goal := by
+      intro k
+      induction k using Nat.strong_induction_on with
+      | h k ih =>
+        intro s hs
+        rcases h s k hs with rfl | ⟨t,j,e,ltj,ht⟩
+        · exact ⟨0,Nat.zero_le _,rfl⟩
+        obtain ⟨i,hi,eq⟩ := ih j ltj t ht
+        refine ⟨i+1,by omega,?_⟩
+        rw [Function.iterate_succ_apply, show f (some s) = some t from e]
+        exact eq
+    obtain ⟨i,le,eq⟩ := reach m start h0
+    exact ⟨⟨⟨i,eq⟩,le⟩⟩
+  · rintro ⟨r⟩
+    refine ⟨fun s k => ∃ i ≤ k, f^[i] (some s) = some goal,
+      ⟨r.steps,r.steps_le_m,r.evals_in_steps⟩, ?_⟩
+    rintro s k ⟨i,le,eq⟩
+    cases i with
+    | zero => exact Or.inl (Option.some.inj eq)
+    | succ i =>
+      rw [Function.iterate_succ_apply] at eq
+      cases e : step s with
+      | none =>
+        have hn : f^[i] none = none := Function.iterate_fixed (show f none = none from rfl) i
+        rw [show f (some s) = none from e,hn] at eq
+        contradiction
+      | some t =>
+        rw [show f (some s) = some t from e] at eq
+        exact Or.inr ⟨t,i,rfl,by omega,i,le_rfl,eq⟩
+
+def Certificate {α β : Type} (ea : α → List Bool) (eb : β → List Bool) (D : α → β) : Prop :=
+  ∃ (M : TM2ComputableAux Bool Bool) (q : Polynomial ℕ), ∀ x,
+    Budget M.tm.step (initList M.tm ((ea x).map M.inputAlphabet.invFun))
+      (haltList M.tm ((eb (D x)).map M.outputAlphabet.invFun)) (q.eval (ea x).length)
+
+theorem certificate_iff {α β : Type} (ea : α → List Bool) (eb : β → List Bool) (D : α → β) :
+    Certificate ea eb D ↔ Nonempty (TM2ComputableInPolyTime ea eb D) := by
+  constructor
+  · rintro ⟨M,q,h⟩
+    exact ⟨⟨M,q,fun x => Classical.choice ((budget_iff ..).mp (h x))⟩⟩
+  · rintro ⟨M⟩
+    exact ⟨M.toTM2ComputableAux,M.time,fun x => (budget_iff ..).mpr ⟨M.outputsFun x⟩⟩
+end Local
+
+-- M and q must be fixed for the verifier before the input x is supplied.
+def LocalMachines : Prop :=
+  ∀ (p : Polynomial ℕ) (R : List Bool × List Bool → Bool), IsPolyTime R →
+    Local.Certificate (BitstringEncoding.bitEncode (α := List Bool))
+      (BitstringEncoding.bitEncode (α := Bool)) (accepts p R)
+
+theorem local_iff_witness : LocalMachines ↔ WitnessMachines := by
+  constructor
+  · intro h p R hr
+    exact (Local.certificate_iff ..).mp (h p R hr)
+  · intro h p R hr
+    exact (Local.certificate_iff ..).mpr (h p R hr)
+
+theorem local_target : (¬ (ComplexityTheory.P ≠ ComplexityTheory.NP)) ↔ LocalMachines :=
+  proof.trans local_iff_witness.symm
+
+-- Instantiation for witness equality with an existing polynomial gate.
+theorem local_copy (gate : DecisionProblem) (fast : IsPolyTime gate) :
+    Local.Certificate (BitstringEncoding.bitEncode (α := List Bool))
+      (BitstringEncoding.bitEncode (α := Bool))
+      (accepts Polynomial.X (fun z => gate z.1 && decide (z.2 = z.1))) :=
+  (Local.certificate_iff ..).mpr (copyWitness gate fast)
+
+#print axioms OMA.Local.budget_iff
+#print axioms OMA.Local.certificate_iff
+#print axioms OMA.local_iff_witness
+#print axioms OMA.local_target
+#print axioms OMA.local_copy
 end OMA
