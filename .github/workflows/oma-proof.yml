@@ -3,6 +3,7 @@ on:
   push:
     paths:
       - 'submission/OMA.proof.lean'
+      - 'submission/SATResearch.lean'
       - '.github/workflows/oma-proof.yml'
   workflow_dispatch:
 permissions:
@@ -55,12 +56,16 @@ jobs:
           lake env lean -o PSubsetNP.olean PSubsetNP.lean
           cp "$GITHUB_WORKSPACE/submission/OMA.proof.lean" OMAProof.lean
           export LEAN_PATH="$PWD:${LEAN_PATH:-}"
-          lake env lean OMAProof.lean 2>&1 | tee "$GITHUB_WORKSPACE/proof.log"
+          cp "$GITHUB_WORKSPACE/submission/SATResearch.lean" SATResearch.lean
+          lake env lean -o SATResearch.olean SATResearch.lean 2>&1 | tee "$GITHUB_WORKSPACE/proof.log"
+          lake env lean OMAProof.lean 2>&1 | tee -a "$GITHUB_WORKSPACE/proof.log"
           python3 - <<'PY'
           import os,re,pathlib
           log=(pathlib.Path(os.environ['GITHUB_WORKSPACE'])/'proof.log').read_text()
-          for name in ('enumeration_size','accepts_spec','proof'):
-              line=next(l for l in log.splitlines() if f"'OMA.{name}'" in l)
+          names=["SATFrontier.eliminateAll","SATFrontier.merge","SATFrontier.distinct","SATFrontier.keyBound","SATFrontier.polyBudget","SATFrontier.pairMerge","SATFrontier.pairCard","SATFrontier.pairCorrect","Cut.recover","Cut.allOrders","Cut.dominates","Cut.noPolyKeys","Cut.easyDecision","Projection.split","Projection.glue","Projection.checks","Projection.logBudget","SATResearch.separation","OMA.explicitEnumerationBarrier","OMA.gatedMachine","OMA.copyWitness","OMA.projectedMachine","OMA.enumeration_size","OMA.accepts_spec","OMA.proof"]
+          assert len(set(names)) == 25
+          for name in names:
+              line=next(l for l in log.splitlines() if f"'{name}'" in l)
               if 'does not depend on any axioms' in line: continue
               m=re.search(r'depends on axioms: \[([^\]]*)\]',line)
               if not m or set(m[1].split(', '))-{'Classical.choice','propext','Quot.sound'}: raise SystemExit(line)
