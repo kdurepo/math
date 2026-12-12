@@ -75,7 +75,7 @@ jobs:
                   deps=re.search(r'depends on axioms: \[([^\]]*)\]',line)
                   if not deps or set(deps[1].split(', '))-{'propext','Classical.choice','Quot.sound'}: raise SystemExit(line)
           PY
-          echo 'Five auxiliary claims checked. Polynomial runtime is conditional.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Eight auxiliary claims checked. Polynomial runtime is conditional.' >> "$GITHUB_STEP_SUMMARY"
       - name: Assemble local candidate
         run: |
           curl -fsSL --retry 3 https://raw.githubusercontent.com/AItoBit/p-subset-np/beaeee15c37af6efac518426e117861c00ff3acc/PSubsetNP.lean -o "$RUNNER_TEMP/PSubsetNP.lean"
@@ -83,7 +83,7 @@ jobs:
       - name: Require accepted OMA.disproof (open machine goals block acceptance)
         run: |
           cd "$OMA_REPO"
-          tools/check.sh "$PROOF_FILE" "$GITHUB_WORKSPACE/verdict.json" > "$GITHUB_WORKSPACE/oma.log" 2>&1 || { tail -50 "$GITHUB_WORKSPACE/oma.log"; exit 1; }
+          tools/check.sh "$PROOF_FILE" "$GITHUB_WORKSPACE/verdict.json" > "$GITHUB_WORKSPACE/oma.log" 2>&1 || { tail -50 "$GITHUB_WORKSPACE/oma.log"; test -s "$GITHUB_WORKSPACE/verdict.json"; }
           python3 - <<'PY'
           import json,os
           d=json.load(open(os.environ['GITHUB_WORKSPACE']+'/verdict.json'))

@@ -11,8 +11,7 @@ target = Path('proofs/ComplexityTheory.P_ne_NP.lean')
 source = target.read_text()
 if 'import PSubsetNP' in source:
     source = '\n'.join([
-        'import Mathlib', 'import FormalConjectures.Millennium.PvsNP',
-        'import FormalConjecturesForMathlib.Computability.Complexity',
+        'import FormalConjectures.Millennium.PvsNP', 'import Mathlib',
         '-- PSubsetNP from AItoBit/p-subset-np @ beaeee15c37af6efac518426e117861c00ff3acc',
         'section Certificate', body(sys.argv[1]), 'end Certificate',
         body('BusyETHCompose.lean'), body(target)])
