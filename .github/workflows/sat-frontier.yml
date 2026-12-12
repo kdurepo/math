@@ -80,7 +80,8 @@ jobs:
         run: |
           curl -fsSL --retry 3 https://raw.githubusercontent.com/AItoBit/p-subset-np/beaeee15c37af6efac518426e117861c00ff3acc/PSubsetNP.lean -o "$RUNNER_TEMP/PSubsetNP.lean"
           python3 research/bundle.py "$RUNNER_TEMP/PSubsetNP.lean" "$OMA_REPO/$PROOF_FILE"
-      - name: Require accepted OMA.disproof (open machine goals block acceptance)
+          cp "$OMA_REPO/$PROOF_FILE" "$GITHUB_WORKSPACE/ComplexityTheory.P_ne_NP.lean"
+      - name: Require accepted OMA.disproof (open uniform projection goal blocks acceptance)
         run: |
           cd "$OMA_REPO"
           tools/check.sh "$PROOF_FILE" "$GITHUB_WORKSPACE/verdict.json" > "$GITHUB_WORKSPACE/oma.log" 2>&1 || { tail -50 "$GITHUB_WORKSPACE/oma.log"; test -s "$GITHUB_WORKSPACE/verdict.json"; }
@@ -97,6 +98,7 @@ jobs:
         with:
           name: sat-audit
           path: |
+            ComplexityTheory.P_ne_NP.lean
             frontier.log
             verdict.json
             oma.log

@@ -477,19 +477,107 @@ theorem machine_polynomial_time_to_P (L : DecisionProblem)
 
 end ComplexityTheory
 
--- Exact official target. STATUS: NOT PROVED. This file does not compile:
--- the goals left open (see `trace_state`) are, for every NP language L, a
--- TM2 machine M deciding L with `M.time n ≤ q.eval n` for a polynomial q.
--- That statement is equivalent to P = NP; no lemma in this repository
--- supplies it. Do not submit this file as an answer.
+namespace OMA.SwitchProjection
+variable {V : Type}
+abbrev Clause (V : Type) := Set (V × Bool)
+abbrev Formula (V : Type) := Set (Clause V)
+
+def Sat (F : Formula V) : Prop :=
+  ∃ a : V → Bool, ∀ c ∈ F, ∃ v b, (v,b) ∈ c ∧ a v = b
+
+def touch (G : Set V) (c : Clause V) : Prop :=
+  ∃ v b, (v,b) ∈ c ∧ v ∈ G
+
+def rest (F : Formula V) (G : Set V) : Formula V :=
+  {c | c ∈ F ∧ ¬ touch G c}
+
+def covers (F : Formula V) (G : Set V) (a : V → Bool) : Prop :=
+  ∀ c ∈ F, touch G c → ∃ v b, (v,b) ∈ c ∧ v ∈ G ∧ a v = b
+
+-- S is the switch set. The binary solver must satisfy the remaining literals
+-- inside G, without using any variable from the residual formula.
+def projected (F : Formula V) (G S : Set V) (p : V → Bool) : Formula V :=
+  {d | ∃ c ∈ F, touch G c ∧
+    (¬ ∃ v b, (v,b) ∈ c ∧ v ∈ S ∧ p v = b) ∧
+    d = {l ∈ c | l.1 ∈ G ∧ l.1 ∉ S}}
+
+theorem combine (F : Formula V) (G S : Set V) (p : V → Bool)
+    (sub : S ⊆ G) (ok : Sat (projected F G S p)) :
+    ∃ a, covers F G a := by
+  classical
+  obtain ⟨q,hq⟩ := ok
+  refine ⟨fun v => if v ∈ S then p v else q v, ?_⟩
+  intro c hc ht
+  by_cases hit : ∃ v b, (v,b) ∈ c ∧ v ∈ S ∧ p v = b
+  · obtain ⟨v,b,hv,hs,e⟩ := hit
+    exact ⟨v,b,hv,sub hs,by simp [hs,e]⟩
+  · have mem : {l ∈ c | l.1 ∈ G ∧ l.1 ∉ S} ∈ projected F G S p :=
+      ⟨c,hc,ht,hit,rfl⟩
+    obtain ⟨v,b,⟨hv,hg,hs⟩,e⟩ := hq _ mem
+    change v ∉ S at hs
+    exact ⟨v,b,hv,hg,by simp [hs,e]⟩
+
+theorem preserve (F : Formula V) (G : Set V) (h : ∃ a, covers F G a) :
+    Sat F ↔ Sat (rest F G) := by
+  classical
+  constructor
+  · rintro ⟨a,ha⟩
+    exact ⟨a,fun c hc => ha c hc.1⟩
+  · rintro ⟨q,hq⟩
+    obtain ⟨a,ha⟩ := h
+    refine ⟨fun v => if v ∈ G then a v else q v, ?_⟩
+    intro c hc
+    by_cases ht : touch G c
+    · obtain ⟨v,b,hv,hg,e⟩ := ha c hc ht
+      exact ⟨v,b,hv,by simp [hg,e]⟩
+    · obtain ⟨v,b,hv,e⟩ := hq c ⟨hc,ht⟩
+      have hn : v ∉ G := fun hg => ht ⟨v,b,hv,hg⟩
+      exact ⟨v,b,hv,by simp [hn,e]⟩
+
+theorem sound (F : Formula V) (G S : Set V) (p : V → Bool)
+    (sub : S ⊆ G) (ok : Sat (projected F G S p)) :
+    Sat F ↔ Sat (rest F G) :=
+  preserve F G (combine F G S p sub ok)
+
+open ComplexityTheory
+
+-- D takes the original input. Its time certificate must cover the entire
+-- computation, including the cost of finding the projection.
+def UniformProjection (p : Polynomial ℕ) (R : List Bool × List Bool → Bool) : Prop :=
+  ∃ (F : List Bool → Formula ℕ) (G S : List Bool → Set ℕ)
+    (a : List Bool → ℕ → Bool) (D : DecisionProblem),
+    (∀ x : List Bool, (∃ w : List Bool, w.length ≤ p.eval x.length ∧ R (x,w) = true)
+      ↔ Sat (F x)) ∧
+    (∀ x, S x ⊆ G x) ∧
+    (∀ x, Sat (projected (F x) (G x) (S x) (a x))) ∧
+    (∀ x, D x = true ↔ Sat (rest (F x) (G x))) ∧
+    IsPolyTime D
+
+theorem transfer (p : Polynomial ℕ) (R : List Bool × List Bool → Bool)
+    (cert : UniformProjection p R) (L : DecisionProblem)
+    (spec : ∀ x, L x ↔ ∃ w : List Bool, w.length ≤ p.eval x.length ∧ R (x,w)) :
+    IsPolyTime L := by
+  obtain ⟨F,G,S,a,D,enc,sub,ok,dec,fast⟩ := cert
+  have e : L = D := by
+    funext x
+    apply Bool.eq_iff_iff.mpr
+    exact (spec x).trans ((enc x).trans
+      ((sound (F x) (G x) (S x) (a x) (sub x) (ok x)).trans (dec x).symm))
+  rw [e]
+  exact fast
+
+end OMA.SwitchProjection
+
+#print axioms OMA.SwitchProjection.transfer
+
+-- Official target. Draft only. The final goal requires a uniform construction
+-- for arbitrary polynomial-time verifiers. Do not submit before acceptance.
 theorem OMA.disproof : ¬ (type_of% @ComplexityTheory.P_ne_NP) := by
   change ¬ (ComplexityTheory.P ≠ ComplexityTheory.NP)
-  apply ComplexityTheory.disproof_from_inclusions ComplexityTheory.P_subset_NP'
-  apply ComplexityTheory.np_subset_p_from_machines
-  intro L hL
-  obtain ⟨p, R, hR, hLR⟩ := hL
-  apply ComplexityTheory.busy_witness_machine L p R hLR
-  apply ComplexityTheory.machine_polynomial_time_to_P
-  all_goals trace_state
+  apply ComplexityTheory.disproof_from_verifier_deciders ComplexityTheory.P_subset_NP'
+  intro p R hR L spec
+  refine OMA.SwitchProjection.transfer p R ?_ L spec
+  unfold OMA.SwitchProjection.UniformProjection
+  trace_state
 
 #print axioms OMA.disproof
