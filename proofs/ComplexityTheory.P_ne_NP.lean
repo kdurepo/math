@@ -477,8 +477,11 @@ theorem machine_polynomial_time_to_P (L : DecisionProblem)
 
 end ComplexityTheory
 
--- Exact official target. The remaining proof is the machine-level time
--- certificate for an exact verifier decision, not the enumeration runtime.
+-- Exact official target. STATUS: NOT PROVED. This file does not compile:
+-- the goals left open (see `trace_state`) are, for every NP language L, a
+-- TM2 machine M deciding L with `M.time n ≤ q.eval n` for a polynomial q.
+-- That statement is equivalent to P = NP; no lemma in this repository
+-- supplies it. Do not submit this file as an answer.
 theorem OMA.disproof : ¬ (type_of% @ComplexityTheory.P_ne_NP) := by
   change ¬ (ComplexityTheory.P ≠ ComplexityTheory.NP)
   apply ComplexityTheory.disproof_from_inclusions ComplexityTheory.P_subset_NP'
