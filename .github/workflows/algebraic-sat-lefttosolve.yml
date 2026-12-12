@@ -5,6 +5,10 @@ on:
     paths:
       - 'checks/AlgebraicSATLeftToSolve.lean'
       - '.github/workflows/algebraic-sat-lefttosolve.yml'
+  pull_request:
+    paths:
+      - 'checks/AlgebraicSATLeftToSolve.lean'
+      - '.github/workflows/algebraic-sat-lefttosolve.yml'
 permissions:
   contents: read
 jobs:

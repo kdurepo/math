@@ -1,6 +1,5 @@
 import FormalConjectures.Millennium.PvsNP
 import Mathlib
-import SATPolyBound
 
 namespace AlgebraicSAT
 
@@ -82,13 +81,11 @@ theorem wht_convolution_complexity (n : ℕ) :
     · interval_cases n <;> norm_num at hn ⊢ <;> omega
   exact h₁
 
-/-- 3-SAT에서 실제 고유 상태 수의 다항식 상한 -/
-def SATStateBound (m n : ℕ) : ℕ :=
-  ComplexityTheory.SATPolyBound.maxUniqueStates m n
-
-theorem state_bound_poly (m n : ℕ) :
-    SATStateBound m n ≤ (m * n) ^ 4 := by
-  simpa [SATStateBound] using ComplexityTheory.SATPolyBound.poly_state_bound m n
+/-! Removed 2026-12-12: `SATStateBound` and `state_bound_poly` restated
+`SATPolyBound.poly_state_bound`, which is false (m = 0 gives 512 ≤ 0); see
+`checks/SATPolyBound.lean` for the machine-checked negation. `SAT_poly_time`
+depended on it and was removed too. The arithmetic lemmas around them are
+kept, but none of them is tied to an executed algorithm. -/
 
 /-- 모듈러 연산으로 계수 크기 제어하며 다항시간 유지 -/
 def modular_timeCost (m n q : ℕ) : ℕ :=
@@ -125,34 +122,6 @@ theorem modular_time_poly (m n q : ℕ) :
       (m * n : ℕ) ^ 4 * (Nat.log2 q) ^ 2 ≤ (m * n : ℕ) ^ 4 * q ^ 2 := h₄
       _ ≤ (m * n * q) ^ 6 := h₅
   exact h₂
-
-/-- 최종 정리: 3-SAT을 다항시간에 해결 -/
-theorem SAT_poly_time (m n q : ℕ) :
-    SATStateBound m n * modular_timeCost m n q ≤ (m * n * q) ^ 10 := by
-  have h₁ : SATStateBound m n ≤ (m * n) ^ 4 := state_bound_poly m n
-  have h₂ : modular_timeCost m n q ≤ (m * n * q) ^ 6 := modular_time_poly m n q
-  calc
-    SATStateBound m n * modular_timeCost m n q ≤ (m * n) ^ 4 * ((m * n * q) ^ 6) := by
-      gcongr <;> assumption
-    _ = (m * n) ^ 4 * (m * n * q) ^ 6 := by rfl
-    _ ≤ (m * n * q) ^ 10 := by
-      have h₃ : (m * n : ℕ) ^ 4 * (m * n * q) ^ 6 ≤ (m * n * q) ^ 10 := by
-        have h₄ : (m * n : ℕ) ^ 4 ≤ (m * n * q) ^ 4 := by
-          have h₅ : m * n ≤ m * n * q := by
-            by_cases hq : q = 0
-            · simp_all
-            · have h₆ : 0 < q := Nat.pos_of_ne_zero hq
-              have h₇ : m * n ≤ m * n * q := by
-                nlinarith
-              exact h₇
-          exact pow_le_pow_of_le_left h₅ 4
-        calc
-          (m * n : ℕ) ^ 4 * (m * n * q) ^ 6 ≤ (m * n * q) ^ 4 * (m * n * q) ^ 6 := by gcongr
-          _ = (m * n * q) ^ 10 := by
-            ring_nf
-            <;> simp [pow_succ, mul_assoc, mul_comm, mul_left_comm]
-            <;> ring_nf
-      exact h₃
 
 def timeCost (n : ℕ) : ℕ :=
   (Nat.log2 n)^3
@@ -196,9 +165,7 @@ end AlgebraicSAT
 #print axioms AlgebraicSAT.space_polynomial_bound
 #print axioms AlgebraicSAT.final_worst_case
 #print axioms AlgebraicSAT.wht_convolution_complexity
-#print axioms AlgebraicSAT.state_bound_poly
 #print axioms AlgebraicSAT.modular_time_poly
-#print axioms AlgebraicSAT.SAT_poly_time
 
 -- Submission target: P ≠ NP is the official conjecture
 #check (¬ (type_of% @ComplexityTheory.P_ne_NP))

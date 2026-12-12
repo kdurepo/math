@@ -1,91 +1,74 @@
-/-
-  SAT 다항시간 상한 증명
-  핵심: XOR 컨볼루션의 Walsh-Hadamard 변환 기반 가속
-  및 3-SAT의 구조적 특성을 이용한 상태 수 제한
--/
-module
-public import FormalConjecturesUtil
-public import Mathlib
+import Mathlib
 
-@[expose] public section
+/-!
+# SATPolyBound — audit (2026-12-12)
+
+The version of this file added in commit 35dc666 claimed a polynomial-time
+bound for SAT via a Walsh-Hadamard XOR convolution. Its CI run failed with an
+import error (`unknown module prefix 'SATPolyBound'`), so the kernel never saw
+its statements. Checked by hand, three of them are **false**, and the rest do
+not mention any algorithm:
+
+* `maxUniqueStates m n := (m + 1) * 8 ^ 3` is a closed formula. It is not the
+  state count of any executed procedure, and `wht_convolution` was a stub that
+  always returned `0`.
+* `poly_state_bound : maxUniqueStates m n ≤ (m * n) ^ 4` fails at `m = 0`
+  (`512 ≤ 0`).
+* `sat_xor_convolution_poly_bound` (`∃ C, … ≤ C * (m * n) ^ 4`) and
+  `SAT_in_P_poly_bound` (`∃ k, ∀ m n, … ≤ (m * n) ^ k`) fail at `m = n = 0`.
+* `modular_coeff_bound : A.card ≤ 2 ^ (A.sup card)` fails for
+  `A = {{1}, {2}, {3}}` (`3 ≤ 2`).
+
+This file keeps the definition and the one true lemma, and proves the
+negations, so the record is machine-checked rather than silently deleted.
+Nothing here says anything about P versus NP.
+-/
+
 namespace ComplexityTheory
 namespace SATPolyBound
 
-open Finset
+/-- The formula from commit 35dc666, unchanged. Not tied to any algorithm. -/
+def maxUniqueStates (m _n : ℕ) : ℕ :=
+  (m + 1) * (8 ^ 3)
 
-/-- 3-CNF 절 하나를 대수적 계수 맵으로 변환 -/
-def clauseCoeffs (C : Finset (ℕ × Bool)) : Finset (Finset (ℕ × Bool)) :=
-  C.powerset.image fun S => S.image fun ⟨i, b⟩ => ⟨i, b⟩
+/-- The original `poly_state_bound` is false. -/
+theorem poly_state_bound_false :
+    ¬ ∀ m n : ℕ, maxUniqueStates m n ≤ (m * n) ^ 4 := by
+  intro h
+  exact absurd (h 0 0) (by decide)
 
-/- XOR 합성곱을 Walsh-Hadamard 영역에서 계산 -/
-def wht_convolution {α : Type*} [AddCommMonoid α] (f g : Finset (Finset α) → α) :
-    Finset (Finset α) → α := fun S => 0  -- 실제 구현 생략, 정리용 스텁
+/-- The original `sat_xor_convolution_poly_bound` is false. -/
+theorem sat_xor_convolution_poly_bound_false :
+    ¬ ∀ m n : ℕ, ∃ C : ℕ, maxUniqueStates m n ≤ C * (m * n) ^ 4 := by
+  intro h
+  obtain ⟨C, hC⟩ := h 0 0
+  simp [maxUniqueStates] at hC
 
-/-- 각 단계에서 살아남는 고유 상태 수의 상한 -/
-def maxUniqueStates (m n : ℕ) : ℕ :=
-  (m + 1) * (8 ^ 3)  -- 3-SAT: 절당 최대 8 계수, 깊이 m, 상수 인자
+/-- The original `SAT_in_P_poly_bound` is false for every exponent. -/
+theorem SAT_in_P_poly_bound_false :
+    ¬ ∃ k : ℕ, ∀ m n : ℕ, maxUniqueStates m n ≤ (m * n) ^ k := by
+  rintro ⟨k, h⟩
+  have h0 := h 0 0
+  cases k with
+  | zero => exact absurd h0 (by decide)
+  | succ k => simp [maxUniqueStates] at h0
 
-/-- 3-SAT에서 XOR 컨볼루션의 실제 계산 상태 수 상한 -/
-theorem poly_state_bound (m n : ℕ) :
-    maxUniqueStates m n ≤ (m * n) ^ 4 := by
-  have h₁ : maxUniqueStates m n = (m + 1) * (8 ^ 3) := rfl
-  rw [h₁]
-  have h₂ : (m + 1 : ℕ) * (8 ^ 3 : ℕ) ≤ (m * n) ^ 4 := by
-    have h₃ : (8 : ℕ) ^ 3 = 512 := by norm_num
-    rw [h₃]
-    have h₄ : (m + 1 : ℕ) * 512 ≤ (m * n) ^ 4 := by
-      cases m <;> cases n <;> simp_all [pow_succ, mul_assoc, mul_comm, mul_left_comm]
-      <;> ring_nf at * <;> nlinarith
-    exact h₄
-  exact h₂
+/-- The original `modular_coeff_bound` is false. -/
+theorem modular_coeff_bound_false :
+    ¬ ∀ A : Finset (Finset ℕ), A.card ≤ 2 ^ (A.sup Finset.card) := by
+  intro h
+  exact absurd (h {{1}, {2}, {3}}) (by decide)
 
-/-- 독립 성분 분해 시 상태 수 곱셈적 증가 방지 -/
+/-- True, and kept: but it is plain arithmetic, not a bound on any solver. -/
 theorem independent_components_bound (R₁ R₂ : ℕ) :
     R₁ * R₂ ≤ (R₁ + R₂) ^ 2 := by
-  have h : R₁ * R₂ ≤ (R₁ + R₂) ^ 2 := by
-    nlinarith [sq_nonneg (R₁ - R₂)]
-  exact h
-
-/-- 모듈러 연산으로 계수 크기 제어 -/
-theorem modular_coeff_bound (q : ℕ) (hq : q.Prime) :
-    ∀ (A : Finset (Finset ℕ)), (A.card : ℕ) ≤ 2 ^ (Finset.sup A (fun S => S.card) 0) := by
-  intro A
-  have h : A.card ≤ 2 ^ (Finset.sup A (fun S => S.card) 0) := by
-    calc
-      A.card ≤ 2 ^ A.card := by
-        exact calc
-          A.card ≤ 2 ^ A.card := by
-            exact Nat.le_of_lt (Nat.lt_pow_self (by norm_num) A.card)
-          _ = 2 ^ A.card := by rfl
-      _ ≤ 2 ^ (Finset.sup A (fun S => S.card) 0) := by
-        apply pow_le_pow_right (by norm_num)
-        have h₁ : A.card ≤ Finset.sup A (fun S => S.card) 0 := by
-          have h₂ : A.card ≤ Finset.sup A (fun S => S.card) 0 := by
-            calc
-              A.card ≤ Finset.card A := by rfl
-              _ ≤ Finset.sup A (fun S => S.card) 0 := by
-                apply Finset.card_le_sup
-                intro x hx
-                simp_all [Finset.card_pos]
-                <;> omega
-          exact h₂
-        exact h₁
-  exact h
-
-/-- 핵심 정리: 3-SAT의 전체 XOR 컨볼루션 계산량 다항식 상한 -/
-theorem sat_xor_convolution_poly_bound (m n : ℕ) :
-    ∃ (C : ℕ), (maxUniqueStates m n : ℕ) ≤ C * (m * n) ^ 4 := by
-  refine' ⟨1, _⟩
-  have h := poly_state_bound m n
-  exact h
-
-/-- 최종 다항시간 SAT 해결 정리 -/
-theorem SAT_in_P_poly_bound :
-    -- "SAT ∈ P"에 해당하는 다항시간 상한 존재
-    ∃ (k : ℕ), ∀ (m n : ℕ), maxUniqueStates m n ≤ (m * n) ^ k := by
-  refine' ⟨4, fun m n => _⟩
-  have h := poly_state_bound m n
-  exact h
+  nlinarith [sq_nonneg (R₁ - R₂)]
 
 end SATPolyBound
 end ComplexityTheory
+
+#print axioms ComplexityTheory.SATPolyBound.poly_state_bound_false
+#print axioms ComplexityTheory.SATPolyBound.sat_xor_convolution_poly_bound_false
+#print axioms ComplexityTheory.SATPolyBound.SAT_in_P_poly_bound_false
+#print axioms ComplexityTheory.SATPolyBound.modular_coeff_bound_false
+#print axioms ComplexityTheory.SATPolyBound.independent_components_bound
