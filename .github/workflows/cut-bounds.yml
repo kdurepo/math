@@ -46,11 +46,11 @@ jobs:
             retry sh /tmp/elan-init.sh -y --default-toolchain none
           fi
           cd "$OMA_FC" && retry "$ELAN_HOME/bin/lake" exe cache get
-      - name: Check both modules and all 13 axiom reports
+      - name: Check all three modules and 17 axiom reports
         run: |
           set -eo pipefail
           cd "$OMA_FC"
-          for src in research/SATFrontier.lean bounds/AllOrders.lean; do
+          for src in research/SATFrontier.lean bounds/AllOrders.lean bounds/Projection.lean; do
             lake env lean "$GITHUB_WORKSPACE/$src" | tee -a "$GITHUB_WORKSPACE/bounds.log"
           done
           python3 - <<'PY'
@@ -58,6 +58,7 @@ jobs:
           import os, re
           log=(Path(os.environ['GITHUB_WORKSPACE'])/'bounds.log').read_text()
           groups={'SATFrontier':'eliminateAll merge distinct keyBound polyBudget pairMerge pairCard pairCorrect',
+                  'Projection':'split glue checks logBudget',
                   'Cut':'recover allOrders dominates noPolyKeys easyDecision'}
           for ns,names in groups.items():
               for name in names.split():
@@ -67,7 +68,11 @@ jobs:
                   deps=re.search(r'depends on axioms: \[([^\]]*)\]',line)
                   if not deps or set(deps[1].split(', '))-{'propext','Classical.choice','Quot.sound'}: raise SystemExit(line)
           PY
-          echo "13 Lean results checked. Fixed-order residual keys only. OMA.disproof is a separate open target." >> "$GITHUB_STEP_SUMMARY"
+          echo "17 Lean results checked. Projection cost counts local tests under a width condition. OMA.disproof is a separate open target." >> "$GITHUB_STEP_SUMMARY"
+      - name: Differential tests and component counts
+        run: |
+          set -eo pipefail
+          python3 -m bounds.projection | tee -a bounds.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
