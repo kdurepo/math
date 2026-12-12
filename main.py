@@ -386,7 +386,57 @@ class UnifiedHybridSATSolver:
             return residual, fixed
         # Break minority-count ties without depending on literal orientation.
         refined = {v: (k, max(freq[v], freq[-v])) for v, k in scores.items()}
-        return self._try_groups(F, refined)
+        residual, fixed = self._try_groups(F, refined)
+        if fixed or not scores:
+            return residual, fixed
+        return self._binary_projection(F, freq, scores)
+
+    def _binary_projection(self, F, freq, scores):
+        """Try a coherent orientation for switches and check the rest by 2-SAT."""
+        ordered = sorted(scores.values())
+        group = {v for v in scores if scores[v] >= ordered[len(ordered)//2]}
+        switches = {v for v in group if freq[v] == freq[-v]}
+        if not switches or switches == group:
+            return F, {}
+        rest, touched, binary = set(), [], []
+        fixed = {}
+        for c in F:
+            self.events += len(c)
+            row = [x for x in c if abs(x) in group]
+            if not row:
+                rest.add(c)
+                continue
+            touched.append(c)
+            if len(row) == 3:
+                special = [x for x in row if abs(x) in switches]
+                if len(special) != 1:
+                    return F, {}
+                x = special[0]
+                row.remove(x)
+                # Falsify the switch literal on the majority side.
+                # On the complementary side the switch alone suffices.
+                if all(freq[u] > freq[-u] for u in row):
+                    fixed.setdefault(abs(x), x < 0)
+            elif len(row) > 2:
+                return F, {}
+        if fixed.keys() != switches:
+            return F, {}
+        for c in touched:
+            if any(fixed.get(abs(x)) == (x > 0) for x in c):
+                continue
+            row = frozenset(x for x in c if abs(x) in group and abs(x) not in switches)
+            if not 1 <= len(row) <= 2:
+                return F, {}
+            binary.append(row)
+        ok, partial = self.solve_2sat(binary)
+        if not ok:
+            return F, {}
+        fixed.update(partial)
+        if not all(any(fixed.get(abs(x)) == (x > 0) for x in c) for c in touched):
+            return F, {}
+        self.autarky_model = fixed.copy()
+        self.autarky_removed = len(touched)
+        return frozenset(rest), fixed
 
     def _try_groups(self, F, bucket):
         """Find disjoint partial assignments that satisfy every touched clause.

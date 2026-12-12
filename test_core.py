@@ -146,6 +146,10 @@ class TestCore(unittest.TestCase):
                     for i in range(1,t+1):
                         right = h+t+1+s+(j+i)%s
                         extra.extend([(h+i,left,right),(-h-i,-left,-right)])
+                if grid and t >= 22:
+                    base = [tuple((abs(x)-1,x>0) for x in c) for c in core+extra]
+                    self.assertIs(UnifiedHybridSATSolver().solve(n,base,max_nodes=100)[0],False)
+                    extra.extend([(1,h+t+1,h+t+2),(-1,-h-t-1,-h-t-2)])
                 ids = list(range(n))
                 rng.shuffle(ids)
                 flips = [rng.choice((True,False)) for _ in ids]
