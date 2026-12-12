@@ -123,6 +123,56 @@ class TestCore(unittest.TestCase):
         self.assertTrue(verify_cnf(F, model))
         self.assertIsNone(solver.unsat_core)
 
+    def test_connector_projection(self):
+        from itertools import combinations
+        rng = random.Random(83)
+        for grid in (False, True):
+            h = 25 if grid else 14
+            if grid:
+                core = [tuple(1+5*i+j for j in js)
+                        for i in range(5) for js in combinations(range(5), 3)]
+                core += [tuple(-1-5*j-i for j in js)
+                         for i in range(5) for js in combinations(range(5), 3)]
+            else:
+                core = [tuple(sign*(7*b+1+(i+j)%7) for j in (0,1,3))
+                        for b in (0,1) for i in range(7) for sign in (-1,1)]
+            for t in (3,6,22,100):
+                s = t + (32 if grid else 16)
+                n = h+t+2*s
+                extra = []
+                for j in range(s):
+                    left = h+t+1+j
+                    extra.extend((v,left,left+s) for v in range(1,h+1))
+                    for i in range(1,t+1):
+                        right = h+t+1+s+(j+i)%s
+                        extra.extend([(h+i,left,right),(-h-i,-left,-right)])
+                ids = list(range(n))
+                rng.shuffle(ids)
+                flips = [rng.choice((True,False)) for _ in ids]
+                F = [tuple((ids[abs(x)-1],(x > 0) ^ flips[abs(x)-1]) for x in c)
+                     for c in core+extra]
+                solver = UnifiedHybridSATSolver()
+                self.assertIs(solver.solve(n,F,max_nodes=100)[0],False)
+                self.assertEqual(solver.autarky_removed,len(extra))
+                model = solver.to_model_dict(solver.autarky_model)
+                for c in F[len(core):]:
+                    self.assertTrue(any(model.get(i) == sign for i,sign in c))
+
+    def test_projected_model_and_rejection(self):
+        solver = UnifiedHybridSATSolver()
+        # The two private variables can satisfy the first two clauses.
+        F = [((0,True),(1,True),(2,True)), ((0,False),(1,False),(2,True)),
+             ((2,True),(3,True),(4,True))]
+        for run in (solver.solve, solver.solve_polynomial):
+            ok, model = run(5,F)
+            self.assertTrue(ok)
+            self.assertEqual(solver.autarky_removed,2)
+            self.assertTrue(verify_cnf(F,model))
+        # An odd cycle cannot be colored with two opposite values.
+        G = frozenset(frozenset((sign*u,sign*v))
+                      for u,v in [(1,2),(2,3),(3,1)] for sign in (-1,1))
+        self.assertEqual(solver._project_connectors(G),(G,{}))
+
     def test_exhaustive_oracle(self):
         rng = random.Random(104)
         solver = UnifiedHybridSATSolver()

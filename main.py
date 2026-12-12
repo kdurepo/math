@@ -26,6 +26,8 @@ class UnifiedHybridSATSolver:
         self.reset_stats()
 
     def reset_stats(self):
+        self.autarky_model = {}
+        self.autarky_removed = 0
         self.unsat_core = None  # signed, 1-based clauses from the normalized input
         self.cache = {}
         self.root_variables = None
@@ -361,6 +363,106 @@ class UnifiedHybridSATSolver:
             model[v] = need_true
         return True, model
 
+    def _project_connectors(self, F):
+        """Eliminate the matching padding in test_connector_projection.
+
+        In those families every L/R variable has minority count t, every
+        switch has count s>t, and core variables have count 3 or 6. On ties
+        the majority count separates the core. Each touched clause contains
+        an L and R with the same sign (up to a global flip per variable).
+        Thus the parity constraints admit L=true, R=false, transformed by
+        those flips. The residual has constant size for arbitrary padding.
+
+        In general disjoint groups can be combined: every removed clause
+        already has a true literal in one group, independent of all other
+        values. A residual model extends using fixed; any original model
+        restricts to a residual model because remaining clauses are unchanged.
+        This preserves existence, not model counts or every solution.
+        """
+        freq = Counter(lit for c in F for lit in c)
+        scores = {abs(x): min(freq[x], freq[-x]) for x in freq}
+        residual, fixed = self._try_groups(F, scores)
+        if fixed:
+            return residual, fixed
+        # Break minority-count ties without depending on literal orientation.
+        refined = {v: (k, max(freq[v], freq[-v])) for v, k in scores.items()}
+        return self._try_groups(F, refined)
+
+    def _try_groups(self, F, bucket):
+        """Find disjoint partial assignments that satisfy every touched clause.
+
+        Frequency is only a proposal. Only actual clause satisfaction permits
+        deletion. This preserves SAT, not the number of satisfying models.
+        """
+        incident = defaultdict(list)
+        invalid = set()
+        for c in F:
+            self.events += len(c)
+            parts = defaultdict(list)
+            for lit in c:
+                parts[bucket[abs(lit)]].append(lit)
+            for k, row in parts.items():
+                if len(row) == 1:
+                    invalid.add(k)
+                else:
+                    incident[k].append(row)
+
+        fixed = {}
+        for k, rows in incident.items():
+            if k in invalid:
+                continue
+            # With two selected literals, force opposite truth values.
+            # Larger intersections are checked after coloring.
+            links = defaultdict(list)
+            for row in rows:
+                if len(row) == 2:
+                    x, y = row
+                    parity = (x > 0) == (y > 0)
+                    links[abs(x)].append((abs(y), parity))
+                    links[abs(y)].append((abs(x), parity))
+            if not links:
+                continue
+            values = {}
+            for start in links:
+                if start in values:
+                    continue
+                values[start] = False
+                stack = [start]
+                while stack:
+                    v = stack.pop()
+                    for w, parity in links[v]:
+                        if w not in values:
+                            values[w] = values[v] ^ parity
+                            stack.append(w)
+            # Both global orientations preserve all opposite-literal edges.
+            for invert in (False, True):
+                candidate = {v: b ^ invert for v, b in values.items()}
+                if all(any(candidate.get(abs(x)) == (x > 0) for x in row)
+                       for row in rows):
+                    fixed.update(candidate)
+                    break
+        if not fixed:
+            return F, {}
+        rest = set()
+        for c in F:
+            if not any(abs(x) in fixed for x in c):
+                rest.add(c)
+            elif not any(fixed.get(abs(x)) == (x > 0) for x in c):
+                raise RuntimeError("Invalid SAT projection")
+        self.autarky_model = fixed.copy()
+        self.autarky_removed = len(F) - len(rest)
+        return frozenset(rest), fixed
+
+    def _project_root(self, F):
+        if self._root_refuted(F):
+            return None, {}
+        residual, fixed = self._project_connectors(F)
+        if fixed and residual and frozenset() not in residual:
+            for part in self.decompose(residual, self.graph(residual)):
+                if self._root_refuted(part):
+                    return None, {}
+        return residual, fixed
+
     def _root_refuted(self, F):
         if self._imbalanced_core(F):
             return True
@@ -466,12 +568,16 @@ class UnifiedHybridSATSolver:
                 self.root_clauses = len(F)
             status, model = self.solve_2sat(F) if all(len(c) <= 2 for c in F) else self.solve_horn(F)
             return status, model, False
-        if (depth == 0 and self.optimized and (max_nodes is None or self.nodes <= max_nodes)
-                and self._root_refuted(F)):
-            self.root_variables = len({abs(v) for c in F for v in c})
-            self.root_clauses = len(F)
-            return False, {}, False
+        projected = {}
+        if depth == 0 and self.optimized and (max_nodes is None or self.nodes <= max_nodes):
+            original = F
+            F, projected = self._project_root(F)
+            if F is None:
+                self.root_variables = len({abs(v) for c in original for v in c})
+                self.root_clauses = len(original)
+                return False, {}, False
         F, fixed = self.reduce(F)
+        fixed.update(projected)
         if depth == 0:
             self.root_variables = len({abs(v) for c in F for v in c}) if F is not None else None
             self.root_clauses = len(F) if F is not None else None
@@ -561,9 +667,13 @@ class UnifiedHybridSATSolver:
         if n < 0 or any(not isinstance(v,int) or not 0 <= v < n or not isinstance(p,bool) for c in cnf for v,p in c):
             raise ValueError("Invalid CNF")
         F = self.normalize(self.to_int_cnf(cnf))
-        if self.optimized and self._root_refuted(F):
-            return False, {}
+        projected = {}
+        if self.optimized:
+            F, projected = self._project_root(F)
+            if F is None:
+                return False, {}
         F, fixed = self.propagate(F)
+        fixed.update(projected)
         if F is None:
             return False, {}
         if resolution and F:
