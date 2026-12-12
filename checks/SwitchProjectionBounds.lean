@@ -374,5 +374,221 @@ example : decideSat ([[(0,true)],[(0,false)]] : Rows Nat) = false := by decide
 example : decideSat ([[(0,true),(0,false)]] : Rows Nat) = true := by decide
 example : decideSat ([[(0,true),(1,true)],[(0,false),(1,true)],
     [(0,true),(1,false)],[(0,false),(1,false)]] : Rows Nat) = false := by decide
+
+-- Count literal occurrences, including repeated entries in a single row.
+omit [DecidableEq V] in
+def volume (f : Rows V) := (f.map List.length).sum
+
+example : let f : Rows Nat :=
+    [[(0,true),(1,true),(2,true),(3,true)],
+     [(0,true),(4,true),(5,true),(6,true)],
+     [(0,false),(7,true),(8,true),(9,true)],
+     [(0,false),(10,true),(11,true),(12,true)]]
+    (step 0 f).length = f.length ∧ volume f = 16 ∧ volume (step 0 f) = 24 := by decide
+
+-- Check the row count before constructing the product.
+def attempt (v : V) (f : Rows V) : Rows V :=
+  if (freeRows v f).length + (block v true f).length * (block v false f).length ≤ f.length then
+    let g := step v f
+    if volume g ≤ volume f then g else f
+  else f
+
+theorem attempt_spec (v : V) (f : Rows V) :
+    (Sat (asFormula (attempt v f)) ↔ Sat (asFormula f)) ∧
+    (attempt v f).length ≤ f.length ∧ volume (attempt v f) ≤ volume f := by
+  have h : Sat (asFormula (step v f)) ↔ Sat (asFormula f) := chain_sat [v] f
+  unfold attempt
+  split
+  · dsimp only
+    split
+    · exact ⟨h,by rw [size_step]; assumption,by assumption⟩
+    · simp
+  · simp
+
+def compactRows (vs : List V) (f : Rows V) :=
+  vs.foldl (fun g v => attempt v g) f
+
+theorem compact_spec (vs : List V) (f : Rows V) :
+    (Sat (asFormula (compactRows vs f)) ↔ Sat (asFormula f)) ∧
+    (compactRows vs f).length ≤ f.length ∧ volume (compactRows vs f) ≤ volume f := by
+  induction vs generalizing f with
+  | nil => simp [compactRows]
+  | cons v vs ih =>
+    obtain ⟨s,r,l⟩ := attempt_spec v f
+    obtain ⟨t,u,w⟩ := ih (attempt v f)
+    exact ⟨t.trans s,u.trans r,w.trans l⟩
+
+-- Only branch on the residual variables. No additional clause products.
+def search (f : Rows V) : List V → (V → Bool) → Bool
+  | [], a => f.all fun c => c.any fun l => decide (a l.1 = l.2)
+  | v :: vs, a => search f vs (Function.update a v false) ||
+      search f vs (Function.update a v true)
+
+theorem search_spec (f : Rows V) (vs : List V) (a : V → Bool) :
+    search f vs a = true ↔ ∃ z, (∀ i, i ∉ vs → z i = a i) ∧ holds f z := by
+  induction vs generalizing a with
+  | nil =>
+    have e : search f [] a = true ↔ holds f a := by simp [search,holds]
+    rw [e]
+    constructor
+    · exact fun h => ⟨a,fun _ _ => rfl,h⟩
+    · rintro ⟨z,hz,h⟩
+      rwa [← show z = a from funext fun i => hz i (by simp)]
+  | cons v vs ih =>
+    rw [search,Bool.or_eq_true,← Bool.exists_bool (p := fun b => search f vs (Function.update a v b) = true)]
+    constructor
+    · rintro ⟨b,h⟩
+      obtain ⟨z,hz,hf⟩ := (ih _).mp h
+      refine ⟨z,?_,hf⟩
+      intro i hi
+      simp at hi
+      rw [hz i hi.2, Function.update_of_ne hi.1]
+    · rintro ⟨z,hz,h⟩
+      refine ⟨z v,(ih _).mpr ⟨z,?_,h⟩⟩
+      intro i hi
+      by_cases e : i = v
+      · subst i; simp
+      rw [Function.update_of_ne e,hz i (by simp [e,hi])]
+
+def residual (f : Rows V) := compactRows (varList f).dedup f
+def guardedSat (f : Rows V) :=
+  let g := residual f
+  search g (varList g).dedup (fun _ => false)
+
+theorem guardedSat_spec (f : Rows V) : guardedSat f = true ↔ Sat (asFormula f) := by
+  have eq (g : Rows V) : search g (varList g).dedup (fun _ => false) = true ↔
+      solve g = true := by
+    have test (r : Rows V) :
+        (r.all fun c => c.any fun l => decide (false = l.2)) = true ↔
+          holds r (fun _ => false) := by simp [holds]
+    rw [search_spec,solve,test,fold_spec]
+    simp
+  exact (eq _).trans ((solve_spec _).trans (compact_spec _ f).1)
+
+def measured (f : Rows V) : List V → (V → Bool) → Bool × ℕ
+  | [], a => (search f [] a,1)
+  | v :: vs, a =>
+    let left := measured f vs (Function.update a v false)
+    if left.1 then left else
+      let right := measured f vs (Function.update a v true)
+      (right.1,left.2 + right.2)
+
+theorem measure_spec (f : Rows V) (vs : List V) (a : V → Bool) :
+    (measured f vs a).1 = search f vs a ∧
+    (measured f vs a).2 ≤ 2^vs.length ∧
+    (search f vs a = false → (measured f vs a).2 = 2^vs.length) := by
+  induction vs generalizing a with
+  | nil => simp [measured]
+  | cons v vs ih =>
+    obtain ⟨el,bl,hl⟩ := ih (Function.update a v false)
+    obtain ⟨er,br,hr⟩ := ih (Function.update a v true)
+    simp only [measured,search,List.length_cons,pow_succ,el]
+    split
+    · rename_i h
+      simp [h,el]
+      omega
+    · rename_i h
+      have hf := Bool.eq_false_iff.mpr h
+      simp only [er,hf,Bool.false_or,true_and]
+      exact ⟨by omega,fun e => by rw [hl hf,hr e]; omega⟩
+#print axioms guardedSat_spec
+#print axioms measure_spec
+
+-- A linear family of unit clauses, three copies per sign.
+def stress (xs : List ℕ) : Rows ℕ :=
+  xs.flatMap fun i => [[(i,true)],[(i,true)],[(i,true)],[(i,false)],[(i,false)],[(i,false)]]
+
+theorem stress_sizes (xs : List ℕ) (v : ℕ) :
+    (stress xs).length = 6 * xs.length ∧
+    (freeRows v (stress xs)).length + 6 * xs.count v = (stress xs).length ∧
+    (block v true (stress xs)).length = 3 * xs.count v ∧
+    (block v false (stress xs)).length = 3 * xs.count v := by
+  induction xs with
+  | nil => simp [stress,freeRows,block]
+  | cons x xs ih =>
+    simp only [freeRows,block,List.length_map] at ih ⊢
+    have e : stress (x::xs) = [[(x,true)],[(x,true)],[(x,true)],[(x,false)],[(x,false)],[(x,false)]] ++ stress xs := rfl
+    rw [e]
+    by_cases h : v = x
+    · subst x
+      simp at ih ⊢
+      omega
+    · simp [h,Ne.symm h] at ih ⊢
+      omega
+
+theorem stress_fixed (xs vs : List ℕ) (sub : ∀ v ∈ vs, v ∈ xs) :
+    compactRows vs (stress xs) = stress xs := by
+  induction vs with
+  | nil => rfl
+  | cons v vs ih =>
+    have pos : 0 < xs.count v := List.count_pos_iff.mpr (sub v (by simp))
+    obtain ⟨_,e,t,u⟩ := stress_sizes xs v
+    have big : (stress xs).length < (freeRows v (stress xs)).length +
+        (block v true (stress xs)).length * (block v false (stress xs)).length := by
+      rw [t,u,← e]
+      nlinarith
+    have fixed : attempt v (stress xs) = stress xs := by
+      unfold attempt
+      rw [if_neg (not_le.mpr big)]
+    change compactRows vs (attempt v (stress xs)) = _
+    rw [fixed]
+    exact ih fun i hi => sub i (by simp [hi])
+
+theorem stress_vars (xs : List ℕ) (i : ℕ) : i ∈ varList (stress xs) ↔ i ∈ xs := by
+  induction xs with
+  | nil => simp [stress,varList]
+  | cons x xs ih =>
+    have e : stress (x::xs) = [[(x,true)],[(x,true)],[(x,true)],[(x,false)],[(x,false)],[(x,false)]] ++ stress xs := rfl
+    rw [e]
+    simp [varList] at ih ⊢
+    exact or_congr Iff.rfl ih
+
+def profile (f : Rows V) :=
+  let g := residual f
+  measured g (varList g).dedup (fun _ => false)
+
+theorem stress_exact (n : ℕ) (hn : 0 < n) :
+    (stress (List.range n)).length = 6*n ∧
+    profile (stress (List.range n)) = (false,2^n) := by
+  let xs := List.range n
+  have mem (i : ℕ) : i ∈ (varList (stress xs)).dedup ↔ i ∈ xs := by
+    simp [stress_vars]
+  have fix : residual (stress xs) = stress xs :=
+    stress_fixed xs _ (fun i hi => (mem i).mp hi)
+  have len : (varList (stress xs)).dedup.length = n := by
+    have eq : (varList (stress xs)).dedup.toFinset = Finset.range n := by
+      ext i
+      simp [stress_vars,xs]
+    have nd : (varList (stress xs)).dedup.Nodup := List.nodup_dedup _
+    rw [← List.toFinset_card_of_nodup nd,eq,Finset.card_range]
+  have no : search (stress xs) (varList (stress xs)).dedup (fun _ => false) = false := by
+    apply Bool.eq_false_iff.mpr
+    intro yes
+    obtain ⟨a,_,ha⟩ := (search_spec _ _ _).mp yes
+    have z : 0 ∈ xs := List.mem_range.mpr hn
+    have t := ha [(0,true)] (List.mem_flatMap.mpr ⟨0,z,by simp⟩)
+    have u := ha [(0,false)] (List.mem_flatMap.mpr ⟨0,z,by simp⟩)
+    simp at t u
+    simp [t] at u
+  refine ⟨by simpa using (stress_sizes (List.range n) 0).1,?_⟩
+  change profile (stress xs) = _
+  unfold profile
+  rw [fix]
+  obtain ⟨e,_,b⟩ := measure_spec (stress xs) (varList (stress xs)).dedup (fun _ => false)
+  exact Prod.ext (e.trans no) ((b no).trans (by rw [len]))
+#print axioms stress_exact
+
+-- Remove duplicate rows before computing occurrence counts.
+def normalizedSat (f : Rows V) := guardedSat f.dedup
+
+theorem normalized_spec (f : Rows V) : normalizedSat f = true ↔ Sat (asFormula f) := by
+  rw [normalizedSat,guardedSat_spec,sat_rows,sat_rows]
+  simp [holds]
+
+
+example : profile (stress (List.range 4)) = (false,16) := by decide
+example : profile (stress (List.range 4)).dedup = (false,1) := by decide
+#print axioms normalized_spec
+
 end Eliminate
 end OMA.SwitchProjection
