@@ -40,7 +40,7 @@ theorem busy_witness_count_pos (p : Polynomial Nat)
     · intro h
       cases he : xs with
       | nil => simp [he] at h
-      | cons a l => exact ⟨a, by simp [he]⟩
+      | cons a l => exact ⟨a, by simp⟩
     · rintro ⟨a, ha⟩
       cases he : xs with
       | nil => simp [he] at ha
@@ -158,4 +158,154 @@ theorem projectedMachine {V I : Type} (p : Polynomial ℕ)
 #print axioms OMA.enumeration_size
 #print axioms OMA.accepts_spec
 #print axioms OMA.proof
+
+/- Query model at one fixed x. The tree must work for every response table.
+   It cannot inspect verifier code. No machine-time lower bound follows. -/
+namespace Query
+abbrev Word := List Bool
+
+inductive Tree where
+  | stop : Bool → Tree
+  | ask : Word → Tree → Tree → Tree
+
+def run (f : Word → Bool) : Tree → Bool
+  | .stop b => b
+  | .ask w yes no => if f w then run f yes else run f no
+
+def path (f : Word → Bool) : Tree → List Word
+  | .stop _ => []
+  | .ask w yes no => w :: (if f w then path f yes else path f no)
+
+def scan : List Word → Tree
+  | [] => .stop false
+  | w :: ws => .ask w (.stop true) (scan ws)
+
+theorem scanSpec (f : Word → Bool) (ws : List Word) :
+    run f (scan ws) = true ↔ ∃ w ∈ ws, f w = true := by
+  induction ws with
+  | nil => simp [run,scan]
+  | cons w ws ih => cases e : f w <;> simp [scan,run,e,ih]
+
+theorem scanDecides (p : Polynomial ℕ) (R : Word × Word → Bool) (x : Word) :
+    run (fun w => R (x,w)) (scan (busyWitnessWords (p.eval x.length))) = accepts p R x := by
+  apply Bool.eq_iff_iff.mpr
+  simp only [scanSpec, busy_mem_witness_words, accepts_spec]
+
+theorem scanUpper (f : Word → Bool) (ws : List Word) :
+    (path f (scan ws)).length ≤ ws.length := by
+  induction ws with
+  | nil => simp [scan,path]
+  | cons w ws ih => cases e : f w <;> simp [scan,path,e,ih]
+
+theorem agree (t : Tree) (f g : Word → Bool)
+    (h : ∀ w ∈ path f t, f w = g w) : run f t = run g t := by
+  induction t with
+  | stop b => rfl
+  | ask w a b ia ib =>
+    have e := h w (by simp [path])
+    simp only [run, ← e]
+    cases v : f w
+    · exact ib (fun u hu => h u (by simp [path,v,hu]))
+    · exact ia (fun u hu => h u (by simp [path,v,hu]))
+
+theorem uniqueWords (n : ℕ) : (busyWitnessWords n).Nodup := by
+  induction n with
+  | zero => simp [busyWitnessWords]
+  | succ n ih =>
+    rw [busyWitnessWords,List.nodup_cons]
+    refine ⟨by simp, List.nodup_append.mpr ⟨ih.map (by simp [Function.Injective]),
+      ih.map (by simp [Function.Injective]), ?_⟩⟩
+    simp [List.mem_map]
+
+def correct (n : ℕ) (t : Tree) : Prop :=
+  ∀ f : Word → Bool, run f t = true ↔ ∃ w, w.length ≤ n ∧ f w = true
+
+theorem lower (n : ℕ) (t : Tree) (h : correct n t) :
+    2^(n+1) ≤ (path (fun _ => false) t).length + 1 := by
+  have sub : busyWitnessWords n ⊆ path (fun _ => false) t := by
+    intro w hw
+    by_contra miss
+    let g := fun u : Word => decide (u = w)
+    have same := agree t (fun _ => false) g (by
+      intro u hu
+      have ne : u ≠ w := by rintro rfl; contradiction
+      simp [g,ne])
+    have yes := (h g).mpr ⟨w,(busy_mem_witness_words n w).mp hw,by simp [g]⟩
+    rw [← same] at yes
+    obtain ⟨_,_,bad⟩ := (h _).mp yes
+    contradiction
+  rw [← enumeration_size n]
+  exact Nat.add_le_add_right ((uniqueWords n).subperm sub).length_le 1
+
+theorem tight (n k : ℕ) :
+    (∃ t, correct n t ∧ ∀ f, (path f t).length ≤ k) ↔ 2^(n+1) ≤ k+1 := by
+  constructor
+  · rintro ⟨t,h,b⟩
+    exact (lower n t h).trans (Nat.add_le_add_right (b _) 1)
+  · intro h
+    refine ⟨scan (busyWitnessWords n), ?_, ?_⟩
+    · intro f
+      simp only [scanSpec,busy_mem_witness_words]
+    · intro f
+      have a := scanUpper f (busyWitnessWords n)
+      have b := enumeration_size n
+      omega
+
+-- An input-specific cover may depend on the verifier's structure.
+-- A positive candidate must have a positive representative. Negative
+-- candidates need not preserve their values.
+def Covers (n : ℕ) (f : Word → Bool) (reps : List Word) : Prop :=
+  (∀ r ∈ reps, r.length ≤ n) ∧
+  (∀ w : Word, w.length ≤ n → f w = true → ∃ r ∈ reps, f r = true)
+
+theorem coverDecides (p : Polynomial ℕ) (R : Word × Word → Bool)
+    (x : Word) (reps : List Word)
+    (h : Covers (p.eval x.length) (fun w => R (x,w)) reps) :
+    run (fun w => R (x,w)) (scan reps) = accepts p R x ∧
+      (path (fun w => R (x,w)) (scan reps)).length ≤ reps.length := by
+  refine ⟨Bool.eq_iff_iff.mpr ?_, scanUpper _ _⟩
+  rw [scanSpec, accepts_spec]
+  constructor
+  · rintro ⟨r,hr,yes⟩
+    exact ⟨r,h.1 r hr,yes⟩
+  · rintro ⟨w,hw,yes⟩
+    exact h.2 w hw yes
+
+-- A concrete construction when the verifier sees only a prefix of the witness.
+theorem prefixCover (n k : ℕ) (f : Word → Bool)
+    (h : ∀ w : Word, w.length ≤ n → f w = f (w.take k)) :
+    Covers n f (busyWitnessWords (min n k)) := by
+  constructor
+  · intro r hr
+    exact ((busy_mem_witness_words _ _).mp hr).trans (min_le_left _ _)
+  · intro w hw yes
+    refine ⟨w.take k, (busy_mem_witness_words _ _).mpr ?_, (h w hw).symm.trans yes⟩
+    simp only [List.length_take]
+    omega
+
+theorem prefixBudget (p : Polynomial ℕ) (R : Word × Word → Bool)
+    (x : Word) (k d : ℕ)
+    (h : ∀ w : Word, w.length ≤ p.eval x.length → R (x,w) = R (x,w.take k))
+    (hk : 2^(k+1) ≤ (x.length+2)^d) :
+    ∃ t, run (fun w => R (x,w)) t = accepts p R x ∧
+      (path (fun w => R (x,w)) t).length < (x.length+2)^d := by
+  let n := p.eval x.length
+  obtain ⟨eq,hb⟩ := coverDecides p R x _ (prefixCover n k _ h)
+  refine ⟨_,eq,?_⟩
+  have le : 2^(min n k + 1) ≤ (x.length+2)^d :=
+    (Nat.pow_le_pow_right (by decide : 0 < 2) (Nat.succ_le_succ (min_le_right n k))).trans hk
+  have hs := enumeration_size (min n k)
+  omega
+
+end Query
+#print axioms OMA.Query.scanSpec
+#print axioms OMA.Query.scanDecides
+#print axioms OMA.Query.scanUpper
+#print axioms OMA.Query.agree
+#print axioms OMA.Query.uniqueWords
+#print axioms OMA.Query.lower
+#print axioms OMA.Query.tight
+#print axioms OMA.Query.coverDecides
+#print axioms OMA.Query.prefixCover
+#print axioms OMA.Query.prefixBudget
 end OMA
