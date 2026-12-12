@@ -499,3 +499,61 @@ theorem separation_iff :
 
 #print axioms OMA.separation_iff
 end OMA
+
+namespace OMA.Diagonal
+open ComplexityTheory
+
+-- At input length i, flip the i-th candidate's output on that input.
+def flipAt (D : ℕ → DecisionProblem) : DecisionProblem :=
+  fun x => !(D x.length x)
+
+theorem misses (D : ℕ → DecisionProblem) (i : ℕ) :
+    flipAt D (List.replicate i false) ≠ D i (List.replicate i false) := by
+  simp only [flipAt,List.length_replicate]
+  cases D i (List.replicate i false) <;> decide
+
+theorem outside (D : ℕ → DecisionProblem)
+    (covers : ∀ L : DecisionProblem, L ∈ ComplexityTheory.P → ∃ i, D i = L) :
+    flipAt D ∉ ComplexityTheory.P := by
+  intro h
+  obtain ⟨i,e⟩ := covers _ h
+  exact misses D i (congrFun e.symm _)
+
+-- Only the bounded witness relation must be fast. No speed assumption on D.
+theorem via_certificates (D : ℕ → DecisionProblem)
+    (covers : ∀ L : DecisionProblem, L ∈ ComplexityTheory.P → ∃ i, D i = L)
+    (p : Polynomial ℕ) (R : List Bool × List Bool → Bool) (fast : IsPolyTime R)
+    (cert : ∀ x : List Bool, D x.length x = false ↔
+      ∃ w : List Bool, w.length ≤ p.eval x.length ∧ R (x,w) = true) :
+    ComplexityTheory.P ≠ ComplexityTheory.NP := by
+  have mem : flipAt D ∈ ComplexityTheory.NP := by
+    refine ⟨p,R,fast,?_⟩
+    intro x
+    simpa [flipAt] using cert x
+  exact fun eq => outside D covers (eq.symm ▸ mem)
+
+-- Full traces with at least one bit per clock tick cannot cover even
+-- the rejecting clock p+1. This says nothing about succinct certificates.
+theorem full_trace_obstruction (p : Polynomial ℕ)
+    (clock : ℕ → Polynomial ℕ) (out : ℕ → DecisionProblem)
+    (delays : ∀ q : Polynomial ℕ, ∃ i, clock i = q ∧ ∀ x, out i x = false)
+    (R : List Bool × List Bool → Bool)
+    (ticks : ∀ x w : List Bool, R (x,w) = true →
+      (clock x.length).eval x.length ≤ w.length) :
+    ∃ x : List Bool, out x.length x = false ∧ accepts p R x = false := by
+  obtain ⟨i,hi,no⟩ := delays (p + 1)
+  let x : List Bool := List.replicate i false
+  have len : x.length = i := by simp [x]
+  refine ⟨x,by rw [len]; exact no x, Bool.eq_false_iff.mpr ?_⟩
+  intro yes
+  obtain ⟨w,b,h⟩ := (accepts_spec p R x).mp yes
+  have t := ticks x w h
+  rw [len,hi,Polynomial.eval_add,Polynomial.eval_one] at t
+  rw [len] at b
+  omega
+
+#print axioms OMA.Diagonal.misses
+#print axioms OMA.Diagonal.outside
+#print axioms OMA.Diagonal.via_certificates
+#print axioms OMA.Diagonal.full_trace_obstruction
+end OMA.Diagonal
