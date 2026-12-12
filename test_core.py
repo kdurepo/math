@@ -38,6 +38,21 @@ def rings(k, t):
 
 
 class TestCore(unittest.TestCase):
+    def test_opposite_triple_capacity(self):
+        n = 13
+        triples = {tuple(sorted((i,(i+d)%n,(i+2*d)%n)))
+                   for i in range(n) for d in range(1,7)}
+        F = [tuple((i,b) for i in t) for t in triples for b in (True,False)]
+        solver = UnifiedHybridSATSolver()
+        self.assertIs(solver.solve_polynomial(n,F)[0],False)
+        self.assertEqual(len(solver.unsat_core),156)
+        self.assertFalse(any(verify_cnf(F,dict(enumerate(bits)))
+                             for bits in product((False,True),repeat=n)))
+        # Four triples on four vertices attain equality. A 2+2 split works.
+        equal = frozenset(frozenset(s*i for i in range(1,5) if i != j)
+                          for j in range(1,5) for s in (-1,1))
+        self.assertFalse(solver._opposite_triple_refuted(equal))
+
     def test_balanced_rings(self):
         solver = UnifiedHybridSATSolver()
         for k, t in [(13,2),(13,4),(13,6),(13,8),(13,10),(51,12)]:

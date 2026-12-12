@@ -388,7 +388,29 @@ class UnifiedHybridSATSolver:
                 # Both values impossible. Retain original clauses for replay.
                 self.unsat_core = frozenset(positive + negative)
                 return True
-        return False
+        return self._opposite_triple_refuted(F)
+
+    def _opposite_triple_refuted(self, F):
+        # An all-positive triple and its all-negative counterpart require
+        # exactly two crossing pairs. Count repeated pairs with multiplicity.
+        pairs = Counter()
+        triples = []
+        for c in F:
+            if len(c) != 3 or min(c) < 0:
+                continue
+            self.events += 3
+            if frozenset(-v for v in c) in F:
+                triples.append(c)
+                pairs.update(combinations(sorted(c), 2))
+        if not triples:
+            return False
+        vertices = {v for c in triples for v in c}
+        # A bipartition cuts at most floor(n^2/4) distinct pairs.
+        capacity = max(pairs.values()) * (len(vertices)**2 // 4)
+        if 2 * len(triples) <= capacity:
+            return False
+        self.unsat_core = frozenset(triples + [frozenset(-v for v in c) for c in triples])
+        return True
 
     def _imbalanced_core(self, F):
         """Use sign counts only to select a small candidate, never to infer UNSAT."""
