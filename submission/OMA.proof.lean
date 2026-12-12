@@ -519,18 +519,23 @@ theorem outside (D : ℕ → DecisionProblem)
   obtain ⟨i,e⟩ := covers _ h
   exact misses D i (congrFun e.symm _)
 
--- Only the bounded witness relation must be fast. No speed assumption on D.
-theorem via_certificates (D : ℕ → DecisionProblem)
-    (covers : ∀ L : DecisionProblem, L ∈ ComplexityTheory.P → ∃ i, D i = L)
+-- Fix one verifier before considering any decider. The disagreement input
+-- may depend on the decider. No index or constraint on its length is needed.
+theorem via_certificates
     (p : Polynomial ℕ) (R : List Bool × List Bool → Bool) (fast : IsPolyTime R)
-    (cert : ∀ x : List Bool, D x.length x = false ↔
-      ∃ w : List Bool, w.length ≤ p.eval x.length ∧ R (x,w) = true) :
+    (miss : ∀ D : DecisionProblem, D ∈ ComplexityTheory.P →
+      ∃ x : List Bool, D x ≠ accepts p R x) :
     ComplexityTheory.P ≠ ComplexityTheory.NP := by
-  have mem : flipAt D ∈ ComplexityTheory.NP := by
-    refine ⟨p,R,fast,?_⟩
-    intro x
-    simpa [flipAt] using cert x
-  exact fun eq => outside D covers (eq.symm ▸ mem)
+  apply OMA.separation_iff.mpr
+  refine ⟨p, R, fast, ?_⟩
+  intro M q
+  simp only [Query.scanDecides]
+  by_contra allGood
+  have cert : Local.Certificate (BitstringEncoding.bitEncode (α := List Bool))
+      (BitstringEncoding.bitEncode (α := Bool)) (accepts p R) :=
+    ⟨M, q, fun x => Classical.byContradiction (fun bad => allGood ⟨x, bad⟩)⟩
+  obtain ⟨x, wrong⟩ := miss (accepts p R) ((Local.certificate_iff ..).mp cert)
+  exact wrong rfl
 
 -- Full traces with at least one bit per clock tick cannot cover even
 -- the rejecting clock p+1. This says nothing about succinct certificates.
