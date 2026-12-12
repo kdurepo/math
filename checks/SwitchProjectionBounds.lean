@@ -97,4 +97,85 @@ theorem equality_cut_bound (n : ℕ) {State : Type} [Fintype State]
 
 #print axioms core_retained
 #print axioms equality_cut_bound
+
+-- Each eliminated input is tied to one retained variable, possibly negated.
+-- The remaining clauses may freely mix both blocks.
+namespace SignedFold
+variable {X Y : Type}
+abbrev Rows (A : Type) := List (List (A × Bool))
+
+def holds {A : Type} (f : Rows A) (a : A → Bool) : Prop :=
+  ∀ c ∈ f, ∃ l ∈ c, a l.1 = l.2
+
+def rewriteLit (link : X → Y × Bool) : (X ⊕ Y) × Bool → Y × Bool
+  | (.inl i, b) => ((link i).1, b ^^ (link i).2)
+  | (.inr j, b) => (j,b)
+
+def shrink (link : X → Y × Bool) (f : Rows (X ⊕ Y)) : Rows Y :=
+  f.map (List.map (rewriteLit link))
+
+def liftBits (link : X → Y × Bool) (y : Y → Bool) (i : X) :=
+  y (link i).1 ^^ (link i).2
+
+theorem exact_fold (link : X → Y × Bool) (f : Rows (X ⊕ Y)) (y : Y → Bool) :
+    holds (shrink link f) y ↔
+      ∃ x : X → Bool, (∀ i, x i = liftBits link y i) ∧ holds f (Sum.elim x y) := by
+  have lit (l : (X ⊕ Y) × Bool) :
+      y (rewriteLit link l).1 = (rewriteLit link l).2 ↔
+      Sum.elim (liftBits link y) y l.1 = l.2 := by
+    rcases l with ⟨i|j,b⟩
+    · simp only [rewriteLit, Sum.elim_inl, liftBits]
+      cases y (link i).1 <;> cases (link i).2 <;> cases b <;> decide
+    · rfl
+  constructor
+  · intro h
+    refine ⟨liftBits link y, fun _ => rfl, ?_⟩
+    intro c hc
+    obtain ⟨l,hl,e⟩ := h _ (List.mem_map_of_mem (f := List.map (rewriteLit link)) hc)
+    obtain ⟨k,hk,rfl⟩ := List.mem_map.mp hl
+    exact ⟨k,hk,(lit k).mp e⟩
+  · rintro ⟨x,hx,h⟩
+    have e : x = liftBits link y := funext hx
+    subst x
+    intro d hd
+    obtain ⟨c,hc,rfl⟩ := List.mem_map.mp hd
+    obtain ⟨k,hk,ok⟩ := h c hc
+    exact ⟨_,List.mem_map_of_mem hk,(lit k).mpr ok⟩
+
+theorem row_sizes (link : X → Y × Bool) (f : Rows (X ⊕ Y)) :
+    (shrink link f).map List.length = f.map List.length := by
+  simp [shrink, Function.comp_def]
+
+theorem equality_cut (n : ℕ) (y : Fin n → Bool) :
+    ∃ x : Fin n → Bool, ∀ i, (x i = false ∨ y i = true) ∧
+      (x i = true ∨ y i = false) := by
+  exact ⟨y,fun i => by cases y i <;> simp⟩
+def asFormula {A : Type} (f : Rows A) : Formula A :=
+  {c | ∃ row ∈ f, c = {l | l ∈ row}}
+
+theorem sat_rows {A : Type} (f : Rows A) :
+    Sat (asFormula f) ↔ ∃ a, holds f a := by
+  constructor
+  · rintro ⟨a,h⟩
+    refine ⟨a, ?_⟩
+    intro c hc
+    obtain ⟨v,b,hv,e⟩ := h _ ⟨c,hc,rfl⟩
+    exact ⟨(v,b),hv,e⟩
+  · rintro ⟨a,h⟩
+    refine ⟨a, ?_⟩
+    rintro _ ⟨c,hc,rfl⟩
+    obtain ⟨⟨v,b⟩,hv,e⟩ := h c hc
+    exact ⟨v,b,hv,e⟩
+
+theorem folded_sat (link : X → Y × Bool) (f : Rows (X ⊕ Y)) :
+    Sat (asFormula (shrink link f)) ↔
+      ∃ (y : Y → Bool) (x : X → Bool), (∀ i, x i = liftBits link y i) ∧ holds f (Sum.elim x y) := by
+  rw [sat_rows]
+  exact exists_congr (exact_fold link f)
+end SignedFold
+#print axioms SignedFold.folded_sat
+
+#print axioms SignedFold.exact_fold
+#print axioms SignedFold.row_sizes
+#print axioms SignedFold.equality_cut
 end OMA.SwitchProjection
