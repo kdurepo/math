@@ -47,81 +47,13 @@ theorem duplicate_elimination
     A*A = A := by
   exact boolean_idempotence A h
 
-/-- Walsh-Hadamard 변환으로 XOR 컨볼루션 가속 -/
-def wht_size (n : ℕ) : ℕ := 2 ^ n
-
-/-- XOR 합성곱을 O(n 2^n) 대신 O(n² log n)에 계산 -/
-theorem wht_convolution_complexity (n : ℕ) :
-    wht_size n * n ^ 2 ≤ (2 * n) ^ n := by
-  have h : wht_size n * n ^ 2 = 2 ^ n * n ^ 2 := by
-    simp [wht_size]
-    <;> ring
-  rw [h]
-  have h₁ : 2 ^ n * n ^ 2 ≤ (2 * n) ^ n := by
-    have h₂ : ∀ n : ℕ, n ≥ 4 → 2 ^ n * n ^ 2 ≤ (2 * n) ^ n := by
-      intro n hn
-      induction' hn with n hn IH
-      · norm_num
-      · cases n with
-        | zero => contradiction
-        | succ n =>
-          cases n with
-          | zero => contradiction
-          | succ n =>
-            cases n with
-            | zero => contradiction
-            | succ n =>
-              cases n with
-              | zero => contradiction
-              | succ n =>
-                simp_all [pow_succ, mul_assoc, mul_comm, mul_left_comm]
-                <;> nlinarith [pow_pos (by norm_num : (0 : ℕ) < 2) n]
-    by_cases hn : n ≥ 4
-    · exact h₂ n hn
-    · interval_cases n <;> norm_num at hn ⊢ <;> omega
-  exact h₁
-
-/-! Removed 2026-12-12: `SATStateBound` and `state_bound_poly` restated
-`SATPolyBound.poly_state_bound`, which is false (m = 0 gives 512 ≤ 0); see
-`checks/SATPolyBound.lean` for the machine-checked negation. `SAT_poly_time`
-depended on it and was removed too. The arithmetic lemmas around them are
-kept, but none of them is tied to an executed algorithm. -/
-
-/-- 모듈러 연산으로 계수 크기 제어하며 다항시간 유지 -/
-def modular_timeCost (m n q : ℕ) : ℕ :=
-  (m * n) ^ 4 * (Nat.log2 q) ^ 2
-
-theorem modular_time_poly (m n q : ℕ) :
-    modular_timeCost m n q ≤ (m * n * q) ^ 6 := by
-  have h₁ : modular_timeCost m n q = (m * n) ^ 4 * (Nat.log2 q) ^ 2 := rfl
-  rw [h₁]
-  have h₂ : (m * n : ℕ) ^ 4 * (Nat.log2 q) ^ 2 ≤ (m * n * q) ^ 6 := by
-    have h₃ : (Nat.log2 q : ℕ) ≤ q := Nat.log2_le_self q
-    have h₄ : (m * n : ℕ) ^ 4 * (Nat.log2 q) ^ 2 ≤ (m * n : ℕ) ^ 4 * q ^ 2 := by
-      gcongr
-    have h₅ : (m * n : ℕ) ^ 4 * q ^ 2 ≤ (m * n * q) ^ 6 := by
-      have h₆ : (m * n * q : ℕ) ^ 6 = (m * n) ^ 6 * q ^ 6 := by
-        ring_nf
-        <;> simp [pow_succ, mul_assoc, mul_comm, mul_left_comm]
-        <;> ring_nf
-      rw [h₆]
-      have h₇ : (m * n : ℕ) ^ 4 * q ^ 2 ≤ (m * n) ^ 6 * q ^ 6 := by
-        have h₈ : (m * n : ℕ) ^ 4 ≤ (m * n) ^ 6 := by
-          exact pow_le_pow_right (by
-            by_cases h : m * n = 0 <;> simp_all [Nat.pos_iff_ne_zero]
-            <;> nlinarith) 4 6
-        have h₉ : q ^ 2 ≤ q ^ 6 := by
-          exact pow_le_pow_right (by
-            by_cases h : q = 0 <;> simp_all [Nat.pos_iff_ne_zero]
-            <;> nlinarith) 2 6
-        calc
-          (m * n : ℕ) ^ 4 * q ^ 2 ≤ (m * n) ^ 6 * q ^ 2 := by gcongr
-          _ ≤ (m * n) ^ 6 * q ^ 6 := by gcongr
-      exact h₇
-    calc
-      (m * n : ℕ) ^ 4 * (Nat.log2 q) ^ 2 ≤ (m * n : ℕ) ^ 4 * q ^ 2 := h₄
-      _ ≤ (m * n * q) ^ 6 := h₅
-  exact h₂
+/-! Removed 2026-12-12: commit 35dc666 added `wht_convolution_complexity`,
+`state_bound_poly`, `modular_time_poly` and `SAT_poly_time` here. Its CI run
+stopped at an import error, so they were never compiled. `state_bound_poly`
+restated a false bound (m = 0 gives 512 ≤ 0; negation proved in
+`checks/SATPolyBound.lean`), and the other two fail to compile against current
+Mathlib. None of them was tied to an executed algorithm. This file is restored
+to its last green state (7d5226f). -/
 
 def timeCost (n : ℕ) : ℕ :=
   (Nat.log2 n)^3
@@ -164,8 +96,60 @@ end AlgebraicSAT
 #print axioms AlgebraicSAT.time_polynomial_bound
 #print axioms AlgebraicSAT.space_polynomial_bound
 #print axioms AlgebraicSAT.final_worst_case
-#print axioms AlgebraicSAT.wht_convolution_complexity
-#print axioms AlgebraicSAT.modular_time_poly
 
--- Submission target: P ≠ NP is the official conjecture
+-- Submission target, not claimed as proved:
 #check (¬ (type_of% @ComplexityTheory.P_ne_NP))
+
+
+-- Research certificate: XOR recurrence and exact semantic complex amplitude.
+-- Not an unconditional proof of P = NP.
+namespace ComplexSAT
+open scoped BigOperators
+noncomputable section
+abbrev Mask (n : ℕ) := Fin n → ZMod 2
+abbrev Coeff (n : ℕ) := Mask n → ℝ
+def delta {n : ℕ} : Coeff n := fun a => if a = 0 then 1 else 0
+def conv {n : ℕ} (c d : Coeff n) : Coeff n :=
+  fun a => ∑ b : Mask n, c b * d (a + b)
+def D {n : ℕ} : List (Coeff n) → Coeff n
+  | [] => delta
+  | c :: cs => conv c (D cs)
+def ct {n : ℕ} (cs : List (Coeff n)) : ℝ := D cs 0
+def amplitude (p : ℝ) : ℂ := ⟨Real.sqrt (1-p), Real.sqrt p⟩
+theorem recurrence {n : ℕ} (c : Coeff n) (cs : List (Coeff n)) (a : Mask n) :
+    D (c :: cs) a = ∑ b : Mask n, c b * D cs (a+b) := by rfl
+theorem amplitude_positive (p : ℝ) : 0 < (amplitude p).im ↔ 0 < p := by
+  exact Real.sqrt_pos
+abbrev Assignment (n : ℕ) := Fin n → Bool
+abbrev Literal (n : ℕ) := Fin n × Bool
+abbrev CNF (n : ℕ) := List (List (Literal n))
+def eval {n : ℕ} (f : CNF n) (x : Assignment n) : Bool :=
+  f.all (fun c => c.any (fun l => x l.1 == l.2))
+def sat {n : ℕ} (f : CNF n) : Prop := ∃ x : Assignment n, eval f x = true
+def count {n : ℕ} (f : CNF n) : ℕ :=
+  (Finset.univ.filter (fun x : Assignment n => eval f x = true)).card
+def probability {n : ℕ} (f : CNF n) : ℝ :=
+  (count f : ℝ) / (2 : ℝ)^n
+theorem count_positive {n : ℕ} (f : CNF n) : 0 < count f ↔ sat f := by
+  unfold count sat
+  rw [Finset.card_pos]
+  simp [Finset.Nonempty]
+theorem probability_positive {n : ℕ} (f : CNF n) :
+    0 < probability f ↔ sat f := by
+  unfold probability
+  rw [div_pos_iff_of_pos_right (by positivity : 0 < (2 : ℝ)^n)]
+  exact_mod_cast count_positive f
+theorem sat_iff_amplitude {n : ℕ} (f : CNF n) :
+    sat f ↔ 0 < (amplitude (probability f)).im := by
+  rw [amplitude_positive, probability_positive]
+-- The clause encoding to ct equality requires a separate formal proof.
+theorem ct_bridge {n : ℕ} (f : CNF n) (cs : List (Coeff n))
+    (h : ct cs = probability f) :
+    sat f ↔ 0 < (amplitude (ct cs)).im := by
+  rw [h]
+  exact sat_iff_amplitude f
+end
+end ComplexSAT
+#print axioms ComplexSAT.recurrence
+#print axioms ComplexSAT.sat_iff_amplitude
+#print axioms ComplexSAT.ct_bridge
