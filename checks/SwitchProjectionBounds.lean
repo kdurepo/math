@@ -494,9 +494,9 @@ theorem measure_spec (f : Rows V) (vs : List V) (a : V → Bool) :
 #print axioms guardedSat_spec
 #print axioms measure_spec
 
--- A linear family of unit clauses, three copies per sign.
+-- Distinct rows of lengths 1, 2, 3 per polarity. Row dedup leaves all six.
 def stress (xs : List ℕ) : Rows ℕ :=
-  xs.flatMap fun i => [[(i,true)],[(i,true)],[(i,true)],[(i,false)],[(i,false)],[(i,false)]]
+  xs.flatMap fun i => [[(i,true)],[(i,true),(i,true)],[(i,true),(i,true),(i,true)],[(i,false)],[(i,false),(i,false)],[(i,false),(i,false),(i,false)]]
 
 theorem stress_sizes (xs : List ℕ) (v : ℕ) :
     (stress xs).length = 6 * xs.length ∧
@@ -507,7 +507,7 @@ theorem stress_sizes (xs : List ℕ) (v : ℕ) :
   | nil => simp [stress,freeRows,block]
   | cons x xs ih =>
     simp only [freeRows,block,List.length_map] at ih ⊢
-    have e : stress (x::xs) = [[(x,true)],[(x,true)],[(x,true)],[(x,false)],[(x,false)],[(x,false)]] ++ stress xs := rfl
+    have e : stress (x::xs) = [[(x,true)],[(x,true),(x,true)],[(x,true),(x,true),(x,true)],[(x,false)],[(x,false),(x,false)],[(x,false),(x,false),(x,false)]] ++ stress xs := rfl
     rw [e]
     by_cases h : v = x
     · subst x
@@ -538,7 +538,7 @@ theorem stress_vars (xs : List ℕ) (i : ℕ) : i ∈ varList (stress xs) ↔ i 
   induction xs with
   | nil => simp [stress,varList]
   | cons x xs ih =>
-    have e : stress (x::xs) = [[(x,true)],[(x,true)],[(x,true)],[(x,false)],[(x,false)],[(x,false)]] ++ stress xs := rfl
+    have e : stress (x::xs) = [[(x,true)],[(x,true),(x,true)],[(x,true),(x,true),(x,true)],[(x,false)],[(x,false),(x,false)],[(x,false),(x,false),(x,false)]] ++ stress xs := rfl
     rw [e]
     simp [varList] at ih ⊢
     exact or_congr Iff.rfl ih
@@ -586,9 +586,42 @@ theorem normalized_spec (f : Rows V) : normalizedSat f = true ↔ Sat (asFormula
   simp [holds]
 
 
-example : profile (stress (List.range 4)) = (false,16) := by decide
-example : profile (stress (List.range 4)).dedup = (false,1) := by decide
-#print axioms normalized_spec
+theorem stress_nodup (xs : List ℕ) (h : xs.Nodup) : (stress xs).Nodup := by
+  induction xs with
+  | nil => simp [stress]
+  | cons x xs ih =>
+    obtain ⟨hx,ht⟩ := List.nodup_cons.mp h
+    have absent (b : Bool) (r : List (ℕ × Bool)) : (x,b)::r ∉ stress xs := by
+      intro hm
+      apply hx
+      apply (stress_vars xs x).mp
+      exact List.mem_flatMap.mpr ⟨_,hm,by simp⟩
+    have e : stress (x::xs) = [[(x,true)],[(x,true),(x,true)],[(x,true),(x,true),(x,true)],[(x,false)],[(x,false),(x,false)],[(x,false),(x,false),(x,false)]] ++ stress xs := rfl
+    rw [e]
+    simp [absent,ih ht]
 
+theorem stress_volume (xs : List ℕ) : volume (stress xs) = 12 * xs.length := by
+  induction xs with
+  | nil => simp [volume,stress]
+  | cons x xs ih =>
+    simp [volume,stress] at ih ⊢
+    omega
+
+theorem normalized_exact (n : ℕ) (hn : 0 < n) :
+    let f := stress (List.range n)
+    f.length = 6*n ∧ volume f = 12*n ∧ ¬ Sat (asFormula f) ∧
+      profile f.dedup = (normalizedSat f, 2^n) := by
+  let f := stress (List.range n)
+  have d : f.dedup = f := List.dedup_eq_self.mpr (stress_nodup _ List.nodup_range)
+  obtain ⟨len,cost⟩ := stress_exact n hn
+  have link : (profile f.dedup).1 = normalizedSat f :=
+    (measure_spec (residual f.dedup) (varList (residual f.dedup)).dedup (fun _ => false)).1
+  have out : normalizedSat f = false := by rw [← link,d]; exact congrArg Prod.fst cost
+  refine ⟨len,by simpa using stress_volume (List.range n),fun sat => ?_,?_⟩
+  · exact Bool.false_ne_true (out.symm.trans ((normalized_spec f).mpr sat))
+  · change profile f.dedup = (normalizedSat f,2^n)
+    rw [d,out]
+    exact cost
+#print axioms normalized_exact
 end Eliminate
 end OMA.SwitchProjection
